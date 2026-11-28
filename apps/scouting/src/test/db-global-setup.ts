@@ -19,7 +19,12 @@ let container: StartedPostgreSqlContainer;
  * left behind by a previous one.
  */
 export async function setup({ provide }: TestProject) {
-  container = await new PostgreSqlContainer("postgres:17.0")
+  const postgres = new PostgreSqlContainer("postgres:17.0");
+  if (process.env.ANALYSIS_BENCHMARK) {
+    postgres.withResourcesQuota({ cpu: 1, memory: 1024 * 1024 * 1024 });
+    postgres.withCommand(["postgres", "-c", "shared_preload_libraries=pg_stat_statements"]);
+  }
+  container = await postgres
     .withDatabase("polar_edge_test")
     .withTmpFs({ "/var/lib/postgresql/data": "rw" })
     .start();

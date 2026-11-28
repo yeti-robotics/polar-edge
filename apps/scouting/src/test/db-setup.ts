@@ -6,7 +6,7 @@ import { afterAll, beforeEach, inject } from "vitest";
 // container started in db-global-setup.ts.
 process.env.DATABASE_URL = inject("databaseUrl");
 
-const { db } = await import("@/lib/database");
+const { db, analysisDb } = await import("@/lib/database");
 
 /**
  * The code under test opens its own transactions via `db.transaction(...)`, so
@@ -30,5 +30,5 @@ beforeEach(async () => {
 
 afterAll(async () => {
   // Without this the run completes but the process hangs on the open pool.
-  await db.$client.end();
+  await Promise.all([db.$client.end(), analysisDb.$client.end()]);
 });

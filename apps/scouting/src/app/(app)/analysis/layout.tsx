@@ -6,6 +6,7 @@ import {
   TableIcon,
 } from "lucide-react";
 import { headers } from "next/headers";
+import { Suspense } from "react";
 import { type NavLink, NavSidebar } from "@/components/NavSidebar";
 import { SidebarSheet } from "@/components/SidebarSheet";
 import { auth } from "@/lib/auth";
@@ -31,7 +32,15 @@ async function buildEventsLink(): Promise<NavLink> {
   return { href: routes.analysis.events, label: "Events", icon: <TableIcon className="size-4" /> };
 }
 
-export default async function DataLayout({ children }: { children: React.ReactNode }) {
+export default function DataLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <Suspense>
+      <DataLayoutContent>{children}</DataLayoutContent>
+    </Suspense>
+  );
+}
+
+async function DataLayoutContent({ children }: { children: React.ReactNode }) {
   const eventsLink = await buildEventsLink();
 
   let isAuthenticated = false;
