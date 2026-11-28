@@ -22,7 +22,7 @@ catalog:
   '@types/react-dom': ^19.2.4
   '@vitest/coverage-v8': ^4.1.12
   ai: 7.0.153
-  next: 16.4.3
+  next: 16.4.5
   react: 19.2.4
   react-dom: 19.2.4
   tsdown: 0.21.7
@@ -49,6 +49,10 @@ minimumReleaseAgeExclude:
   - better-call@1.4.5
 
 overrides:
+  # Testcontainers still uses Archiver 7, which pulls glob 10 through archiver-utils.
+  archiver-utils>glob@^10: 14.0.2
+  # SWC CLI 0.8.x still depends on minimatch 9.
+  '@swc/cli>minimatch@^9': 11.0.9
   # drizzle-kit pulls the deprecated @esbuild-kit/* packages, which pin an
   # esbuild with a dev-server CORS advisory. No upstream fix; drizzle-kit is a
   # devDependency, so force a patched esbuild.

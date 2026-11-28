@@ -44,7 +44,7 @@
     "zod": "catalog:"
   },
   "devDependencies": {
-    "@nestjs/cli": "^12.0.11",
+    "@nestjs/cli": "^12.0.15",
     "@nestjs/schematics": "^11.1.0",
     "@nestjs/testing": "^11.1.29",
     "@repo/typescript-config": "workspace:*",
