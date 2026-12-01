@@ -1,5 +1,12 @@
 # Changelog
 
+## [2026.26.5](https://github.com/yeti-robotics/polar-edge/compare/scouting-v2026.26.4...scouting-v2026.26.5) (2026-12-01)
+
+
+### Bug Fixes
+
+* **scouting:** explain invite rejections and log Discord OAuth outcomes ([#590](https://github.com/yeti-robotics/polar-edge/issues/590)) ([6ac4757](https://github.com/yeti-robotics/polar-edge/commit/6ac47573f8936de42080762cdf183318664b818e))
+
 ## [2026.26.4](https://github.com/yeti-robotics/polar-edge/compare/scouting-v2026.26.3...scouting-v2026.26.4) (2026-11-06)
 
 

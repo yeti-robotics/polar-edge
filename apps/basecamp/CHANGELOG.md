@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.4.5](https://github.com/yeti-robotics/polar-edge/compare/basecamp-v1.4.4...basecamp-v1.4.5) (2026-12-01)
+
+
+### Bug Fixes
+
+* **basecamp:** make 2026 thanksgiving week meetings optional ([#611](https://github.com/yeti-robotics/polar-edge/issues/611)) ([56cfdf0](https://github.com/yeti-robotics/polar-edge/commit/56cfdf086ea0618ba420bd27021a0917eaa7b460))
+
 ## [1.4.4](https://github.com/yeti-robotics/polar-edge/compare/basecamp-v1.4.3...basecamp-v1.4.4) (2026-10-22)
 
 
