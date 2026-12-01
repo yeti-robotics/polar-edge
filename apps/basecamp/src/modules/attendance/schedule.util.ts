@@ -120,14 +120,14 @@ function getNoMeetingDateStrings(seasonYear: number): Set<string> {
 
 function isOptionalMeetingDate(date: Date): boolean {
   const { month, day } = getEasternDateParts(date);
-  
+
   if ((month === 5 && day >= 1) || month === 6 || month === 7) {
     return true;
   }
 
   // 2026 Thanksgiving
   const dateString = getEasternDateString(date);
-  if ( dateString === "2026-11-24" || dateString === "2026-11-26") {
+  if (dateString === "2026-11-24" || dateString === "2026-11-26") {
     return true;
   }
 
