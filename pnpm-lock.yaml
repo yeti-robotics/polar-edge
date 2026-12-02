@@ -468,9 +468,6 @@ importers:
 
   apps/scouting:
     dependencies:
-      '@ai-sdk/openai-compatible':
-        specifier: ^3.0.30
-        version: 3.0.77(zod@4.6.7)
       '@aws-sdk/client-s3':
         specifier: ^3.1110.0
         version: 3.1156.0
@@ -495,9 +492,6 @@ importers:
       '@plausible-analytics/tracker':
         specifier: ^0.4.6
         version: 0.4.6
-      '@repo/ai':
-        specifier: workspace:*
-        version: link:../../packages/ai
       '@repo/seed':
         specifier: workspace:*
         version: link:../../packages/seed
@@ -513,9 +507,6 @@ importers:
       '@tanstack/react-table':
         specifier: ^8.21.3
         version: 8.21.3(react-dom@19.2.4(react@19.2.4))(react@19.2.4)
-      ai:
-        specifier: 'catalog:'
-        version: 7.0.153(zod@4.6.7)
       better-auth:
         specifier: ^1.7.16
         version: 1.7.16(drizzle-kit@0.31.11)(drizzle-orm@0.45.4(@types/pg@8.23.1)(kysely@0.29.7)(pg@8.23.1))(next@16.4.5(@babel/core@7.29.7(supports-color@10.2.2))(@types/node@26.6.5)(react-dom@19.2.4(react@19.2.4))(react@19.2.4))(pg@8.23.1)(react-dom@19.2.4(react@19.2.4))(react@19.2.4)(vitest@4.1.12)
