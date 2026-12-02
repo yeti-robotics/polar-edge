@@ -48,6 +48,7 @@ export const teamMatch = pgTable(
     },
     unique("uniq_team_per_match").on(table.matchId, table.teamNumber),
     index("uniq_alliance_slot_per_match").on(table.matchId, table.alliance, table.position),
+    index("idx_team_match_team_event").on(table.teamNumber, table.eventId),
     index("idx_team_match_event_team").on(table.eventId, table.teamNumber),
     index("idx_team_match_match").on(table.matchId),
   ]

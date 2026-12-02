@@ -19,7 +19,6 @@
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
-    "@ai-sdk/openai-compatible": "^3.0.30",
     "@aws-sdk/client-s3": "^3.1110.0",
     "@aws-sdk/s3-request-presigner": "^3.1110.0",
     "@better-auth/drizzle-adapter": "^1.7.16",
@@ -28,13 +27,11 @@
     "@dnd-kit/sortable": "^10.0.0",
     "@dnd-kit/utilities": "^3.2.2",
     "@plausible-analytics/tracker": "^0.4.6",
-    "@repo/ai": "workspace:*",
     "@repo/seed": "workspace:*",
     "@repo/tba-sdk": "workspace:*",
     "@repo/ui": "workspace:*",
     "@tanstack/react-form-nextjs": "^1.33.5",
     "@tanstack/react-table": "^8.21.3",
-    "ai": "catalog:",
     "better-auth": "^1.7.16",
     "browser-image-compression": "^2.0.2",
     "csv-parse": "^7.0.2",
