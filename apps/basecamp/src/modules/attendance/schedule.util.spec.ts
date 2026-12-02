@@ -432,6 +432,33 @@ describe("schedule.util", () => {
   });
 
   // -------------------------------------------------------------------------
+  // Thanksgiving week 2026: Nov 24 and Nov 26 are optional meetings
+  // -------------------------------------------------------------------------
+  describe("Thanksgiving week 2026 optional meetings", () => {
+    beforeEach(() => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date("2026-09-01T12:00:00Z"));
+      clearScheduleCache();
+    });
+
+    it("Tue Nov 24, 2026 adds 0h — optional Thanksgiving week meeting", () => {
+      expect(hoursAddedOn("2026-11-24T12:00:00Z")).toBe(0);
+    });
+
+    it("Thu Nov 26, 2026 adds 0h — Thanksgiving optional meeting", () => {
+      expect(hoursAddedOn("2026-11-26T12:00:00Z")).toBe(0);
+    });
+
+    it("Thu Nov 19, 2026 adds 3h — regular meeting before Thanksgiving week", () => {
+      expect(hoursAddedOn("2026-11-19T12:00:00Z")).toBe(3);
+    });
+
+    it("Tue Dec 1, 2026 adds 3h — regular meetings resume after Thanksgiving week", () => {
+      expect(hoursAddedOn("2026-12-01T12:00:00Z")).toBe(3);
+    });
+  });
+
+  // -------------------------------------------------------------------------
   // getSeasonDataStartForDate
   // -------------------------------------------------------------------------
   describe("getSeasonDataStartForDate", () => {
