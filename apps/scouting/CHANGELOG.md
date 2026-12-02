@@ -1,6 +1,6 @@
 # Changelog
 
-## [2026.26.5](https://github.com/yeti-robotics/polar-edge/compare/scouting-v2026.26.4...scouting-v2026.26.5) (2026-12-02)
+## [2026.26.5](https://github.com/yeti-robotics/polar-edge/compare/scouting-v2026.26.4...scouting-v2026.26.5) (2026-12-01)
 
 
 ### Bug Fixes

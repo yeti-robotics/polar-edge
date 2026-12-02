@@ -1,6 +1,6 @@
 # Changelog
 
-## [1.4.5](https://github.com/yeti-robotics/polar-edge/compare/basecamp-v1.4.4...basecamp-v1.4.5) (2026-12-02)
+## [1.4.5](https://github.com/yeti-robotics/polar-edge/compare/basecamp-v1.4.4...basecamp-v1.4.5) (2026-12-01)
 
 
 ### Bug Fixes
