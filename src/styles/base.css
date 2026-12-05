@@ -1,0 +1,454 @@
+/* Base: type, controls, chips, the header motif, and the freeze. */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: var(--text-base);
+  font-weight: var(--weight-body);
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+input,
+textarea,
+select,
+button {
+  font: inherit;
+  color: inherit;
+}
+
+.selectable,
+input,
+textarea,
+.mono {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-size: 0.92em;
+  letter-spacing: -0.01em;
+}
+
+.num {
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
+}
+
+.muted {
+  color: var(--text-muted);
+}
+
+.faint {
+  color: var(--text-faint);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+a,
+.link {
+  color: var(--link);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+  background: none;
+  border: 0;
+  padding: 0;
+}
+
+/* Focus ring: designed, never the browser default. YETI Blue on dark, Cerulean on light. */
+:focus {
+  outline: none;
+}
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* ---- Header motif from the guidelines: left accent bar, title, full-width rule ---- */
+.page-head {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--s-4);
+  padding: var(--s-5) var(--s-6) 0;
+}
+.page-head__title {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  margin: 0;
+  font-size: var(--text-xl);
+  font-weight: var(--weight-head);
+  letter-spacing: -0.01em;
+  line-height: 1;
+  text-transform: uppercase;
+  color: var(--heading);
+}
+.page-head__title::before {
+  content: "";
+  width: 4px;
+  height: 1.05em;
+  border-radius: var(--r-1);
+  background: var(--rule);
+}
+.page-head__meta {
+  font-family: var(--font-num);
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+  padding-bottom: 2px;
+}
+.page-head__actions {
+  margin-left: auto;
+  display: flex;
+  gap: var(--s-2);
+  align-items: center;
+}
+.page-rule {
+  height: 4px;
+  margin: var(--s-3) var(--s-6) 0;
+  border-radius: var(--r-pill);
+  background: var(--rule);
+}
+
+.section-title {
+  margin: 0 0 var(--s-3);
+  font-size: var(--text-md);
+  font-weight: var(--weight-head);
+  color: var(--heading);
+}
+
+/* ---- Buttons ---- */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s-2);
+  height: 32px;
+  padding: 0 var(--s-3);
+  border: 1px solid var(--border);
+  border-radius: var(--r-2);
+  background: var(--surface-raised);
+  color: var(--text);
+  font-weight: var(--weight-label);
+  font-size: var(--text-base);
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    transform var(--t-fast) var(--ease-out),
+    opacity var(--t-fast) var(--ease-out);
+}
+.btn svg {
+  flex: none;
+}
+.btn:hover:not(:disabled) {
+  border-color: var(--control-border);
+}
+.btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+.btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.btn--ghost {
+  background: transparent;
+  border-color: transparent;
+}
+.btn--ghost:hover:not(:disabled) {
+  background: var(--surface-raised);
+  border-color: transparent;
+}
+.btn--small {
+  height: 26px;
+  padding: 0 var(--s-2);
+  font-size: var(--text-sm);
+}
+.btn--icon {
+  width: 32px;
+  padding: 0;
+}
+.btn--icon.btn--small {
+  width: 26px;
+}
+
+/* Primary: YETI Blue with the chamfered corner, like an ice facet. */
+.btn--primary {
+  height: 36px;
+  padding: 0 var(--s-5) 0 var(--s-4);
+  border: 0;
+  border-radius: 0;
+  background: var(--accent);
+  color: var(--on-accent);
+  clip-path: polygon(0 0, calc(100% - var(--chamfer)) 0, 100% var(--chamfer), 100% 100%, 0 100%);
+}
+.btn--primary:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
+.btn--primary:focus-visible {
+  outline: none;
+  box-shadow:
+    inset 0 0 0 2px var(--on-accent),
+    inset 0 0 0 4px var(--accent);
+}
+.btn--danger-confirm {
+  background: var(--ff-white);
+  color: var(--ff-prussian);
+  border-color: var(--ff-white);
+}
+
+.btn-row {
+  display: flex;
+  gap: var(--s-2);
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+/* ---- Cards ---- */
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  padding: var(--s-5);
+  clip-path: polygon(0 0, calc(100% - var(--chamfer-card)) 0, 100% var(--chamfer-card), 100% 100%, 0 100%);
+}
+.card--flat {
+  clip-path: none;
+  border-radius: var(--r-2);
+}
+
+/* ---- Inputs ---- */
+.field {
+  display: grid;
+  gap: var(--s-1);
+}
+.field__label {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-label);
+  color: var(--text-muted);
+}
+.field__hint {
+  font-size: var(--text-sm);
+  color: var(--text-faint);
+}
+.input,
+.select,
+.textarea {
+  width: 100%;
+  min-height: 32px;
+  padding: 0 var(--s-2);
+  border: 1px solid var(--control-border);
+  border-radius: var(--r-2);
+  background: var(--bg);
+  color: var(--text);
+  font-size: var(--text-base);
+}
+.textarea {
+  padding: var(--s-2);
+  min-height: 84px;
+  resize: vertical;
+  line-height: 1.45;
+}
+.select {
+  cursor: pointer;
+}
+.input::placeholder,
+.textarea::placeholder {
+  color: var(--text-faint);
+}
+.input:focus-visible,
+.select:focus-visible,
+.textarea:focus-visible {
+  outline-offset: 0;
+}
+.input:disabled,
+.select:disabled,
+.textarea:disabled {
+  opacity: 0.55;
+}
+.check {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-2);
+  cursor: pointer;
+}
+.check input {
+  margin: 3px 0 0;
+  width: 16px;
+  height: 16px;
+  accent-color: var(--ff-cyan);
+  flex: none;
+}
+
+/* Segmented toggle (control system) */
+.segmented {
+  display: inline-flex;
+  border: 1px solid var(--control-border);
+  border-radius: var(--r-2);
+  padding: 2px;
+  background: var(--bg);
+}
+.segmented button {
+  height: 32px;
+  min-width: 112px;
+  padding: 0 var(--s-4);
+  border: 0;
+  border-radius: var(--r-1);
+  background: transparent;
+  color: var(--text-muted);
+  font-weight: var(--weight-label);
+  cursor: pointer;
+}
+.segmented button[aria-checked="true"] {
+  background: var(--chip-strong-bg);
+  color: var(--chip-strong-text);
+}
+
+/* ---- Chips ---- */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 var(--s-2);
+  border-radius: var(--r-2);
+  background: var(--chip-bg);
+  color: var(--chip-text);
+  font-family: var(--font-num);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.chip--strong {
+  background: var(--chip-strong-bg);
+  color: var(--chip-strong-text);
+}
+.chip--outline {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--control-border);
+}
+.chip--new {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.chip svg {
+  flex: none;
+}
+
+/* ---- Progress and the freeze ---- */
+.progress {
+  position: relative;
+  height: 6px;
+  border-radius: var(--r-pill);
+  background: var(--progress-track);
+  overflow: hidden;
+}
+.progress__fill {
+  position: absolute;
+  inset: 0;
+  background: var(--progress);
+  transform-origin: left center;
+  transition: transform var(--t-med) var(--ease-out);
+}
+/* The one flashy motion: a verified upload crystallizes left to right. */
+.progress__freeze {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, var(--ff-cyan), var(--freeze) 40%, var(--ff-white) 50%, var(--freeze) 60%);
+  clip-path: inset(0 100% 0 0);
+}
+.is-freezing .progress__freeze {
+  animation: freeze-wipe var(--t-slow) var(--ease-freeze) forwards;
+}
+.is-frozen .progress__freeze {
+  clip-path: inset(0 0 0 0);
+  background: var(--freeze);
+}
+@keyframes freeze-wipe {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+.freeze-glint {
+  opacity: 0;
+}
+.is-frozen .freeze-glint {
+  opacity: 1;
+}
+.is-freezing .freeze-glint {
+  animation: glint var(--t-slow) var(--ease-out) var(--t-fast) forwards;
+}
+@keyframes glint {
+  from {
+    opacity: 0;
+    transform: scale(0.6) rotate(-30deg);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Spinner and skeleton for real network waits only */
+.spinner {
+  display: inline-block;
+  border: 2px solid var(--progress-track);
+  border-top-color: var(--progress);
+  border-radius: 50%;
+  animation: spin 800ms linear infinite;
+  flex: none;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+  }
+  .is-freezing .progress__freeze {
+    animation: none;
+    clip-path: inset(0 0 0 0);
+    background: var(--freeze);
+  }
+  .spinner {
+    animation: none;
+    border-top-color: var(--progress-track);
+    border-right-color: var(--progress);
+  }
+}

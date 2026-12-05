@@ -1,0 +1,147 @@
+/*
+ * Flash Freeze design tokens.
+ *
+ * The seven palette colors come straight from the 3506 YETI Robotics Branding
+ * Guidelines (hex values; the guideline's printed RGB for Cerulean has a typo).
+ * Deep tones carry structure; bright tones are reserved for focal points.
+ *
+ * Everything marked "derived" is Dark Prussian Blue mixed with black (dark
+ * theme) or white (light theme), as SPEC.md 12.2 allows. Derived shades are
+ * never used for the logo. Every text and background pair is checked by
+ * scripts/contrast.mjs (4.5:1 body text, 3:1 large text and UI parts).
+ */
+
+:root {
+  /* Guideline palette */
+  --ff-prussian: #164664; /* Dark Prussian Blue: chrome, headers, dark base */
+  --ff-teal: #145378; /* Deep Teal: panels, selected rows (dark) */
+  --ff-ocean: #146290; /* Ocean Blue: framing, light theme headings */
+  --ff-cerulean: #177ab2; /* Cerulean: links and focus on light only */
+  --ff-cyan: #2599d2; /* Bright Cyan: progress, active states */
+  --ff-yeti: #54b6e5; /* YETI Blue: the brand color, rules, primary action */
+  --ff-ice: #8accef; /* Light Ice Blue: highlights, the freeze, text on dark */
+  --ff-white: #ffffff;
+
+  /* Type */
+  --font-sans: "Libre Franklin Variable", "Libre Franklin", system-ui, sans-serif;
+  --font-num: "Space Grotesk Variable", "Space Grotesk", var(--font-sans);
+  --font-mono: "Space Mono", ui-monospace, monospace;
+  --text-xs: 11px;
+  --text-sm: 12px;
+  --text-row: 13px;
+  --text-base: 14px;
+  --text-md: 16px;
+  --text-lg: 20px;
+  --text-xl: 24px;
+  --text-2xl: 28px;
+  --weight-body: 500;
+  --weight-label: 700;
+  --weight-head: 800;
+
+  /* Space: 4 px grid */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 20px;
+  --s-6: 24px;
+  --s-8: 32px;
+  --s-10: 40px;
+  --s-12: 48px;
+
+  /* Shape: square or lightly rounded; the chamfer is the only unusual shape */
+  --r-1: 2px;
+  --r-2: 4px;
+  --r-pill: 999px;
+  --chamfer: 10px;
+  --chamfer-card: 14px;
+
+  /* Layout */
+  --rail-w: 188px;
+  --status-h: 36px;
+  --row-h: 40px;
+  --drawer-w: 400px;
+
+  /* Motion: transform, opacity and clip-path only; 150 to 300 ms; custom curves */
+  --ease-out: cubic-bezier(0.22, 0.9, 0.24, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --ease-freeze: cubic-bezier(0.3, 0.7, 0.1, 1);
+  --t-fast: 150ms;
+  --t-med: 220ms;
+  --t-slow: 300ms;
+}
+
+/* Dark theme (default: pits are dim). */
+:root,
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  /* derived: Dark Prussian Blue mixed with black */
+  --bg: #0a1f2d; /* 45% */
+  --bg-chrome: #0c2737; /* 55%: rail and status bar */
+  --surface: #0e2e41; /* 65%: panels, drawer, table */
+  --surface-raised: #11374e; /* 78%: hover, inputs */
+  --border: #1a4a68; /* Prussian lifted toward Ocean for visible edges (derived) */
+  /* end derived */
+  --border-strong: var(--ff-prussian);
+
+  --row-selected: var(--ff-teal);
+  --text: var(--ff-white);
+  --text-muted: var(--ff-ice);
+  --text-faint: #6498b5; /* derived: Light Ice Blue mixed into the background */
+  --control-border: #6498b5; /* derived: input and checkbox edges, 3:1 or better */
+  --heading: var(--ff-white);
+  --link: var(--ff-ice);
+  --focus: var(--ff-yeti);
+  --accent: var(--ff-yeti);
+  --accent-hover: var(--ff-ice);
+  --on-accent: #0a1f2d; /* derived: text on YETI Blue */
+  --progress: var(--ff-cyan);
+  --progress-track: var(--surface-raised);
+  --freeze: var(--ff-ice);
+  --rule: var(--ff-yeti);
+  --chip-bg: var(--surface-raised);
+  --chip-text: var(--ff-ice);
+  --chip-strong-bg: var(--ff-teal);
+  --chip-strong-text: var(--ff-white);
+  --scrim: rgba(5, 16, 24, 0.72); /* derived */
+  --shadow: 0 12px 32px rgba(3, 10, 16, 0.45);
+  --rail-bg: var(--bg-chrome);
+  --rail-active: var(--surface-raised);
+}
+
+/* Light theme: deep tones still carry the structure (the rail stays Prussian). */
+:root[data-theme="light"] {
+  color-scheme: light;
+  /* derived: Dark Prussian Blue mixed with white */
+  --bg: #fafbfc; /* 2%: light enough for Cerulean links at 4.5:1 */
+  --bg-chrome: #ffffff; /* 0%: status bar */
+  --surface: #ffffff;
+  --surface-raised: #eff2f4; /* 7% */
+  --border: #d5dee3; /* 18% */
+  --border-strong: #adbec9; /* 35% */
+  --row-selected: #dde8ee; /* 14% */
+  --text-muted: #50748b; /* 75% */
+  --text-faint: #50748b; /* 75%: faint text never drops below 4.5:1 */
+  --control-border: #6e8c9f; /* 62%: input and checkbox edges, 3:1 or better */
+  --progress-track: #e1e8ec; /* 12% */
+  --rail-active: #0e2e41; /* black mix 65% */
+  /* end derived */
+
+  --text: var(--ff-prussian);
+  --heading: var(--ff-prussian);
+  --link: var(--ff-cerulean);
+  --focus: var(--ff-cerulean);
+  --accent: var(--ff-yeti);
+  --accent-hover: var(--ff-ice);
+  --on-accent: #0a1f2d;
+  --progress: var(--ff-ocean); /* Bright Cyan is under 3:1 on light tracks */
+  --freeze: var(--ff-ice);
+  --rule: var(--ff-yeti);
+  --chip-bg: var(--surface-raised);
+  --chip-text: var(--ff-prussian);
+  --chip-strong-bg: var(--ff-prussian);
+  --chip-strong-text: var(--ff-white);
+  --scrim: rgba(22, 70, 100, 0.35);
+  --shadow: 0 12px 32px rgba(22, 70, 100, 0.16);
+  --rail-bg: var(--ff-prussian);
+}

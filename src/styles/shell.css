@@ -1,0 +1,356 @@
+/* App shell: rail, status bar, main area, drawer, toasts, drop overlay. */
+
+.shell {
+  display: grid;
+  grid-template-columns: var(--rail-w) 1fr;
+  grid-template-rows: var(--status-h) 1fr;
+  grid-template-areas:
+    "rail status"
+    "rail main";
+  height: 100%;
+}
+
+/* ---- Rail: deep Prussian structure in both themes ---- */
+.rail {
+  grid-area: rail;
+  display: flex;
+  flex-direction: column;
+  background: var(--rail-bg);
+  color: var(--ff-white);
+  border-right: 1px solid var(--border-strong);
+}
+.rail__brand {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  height: 56px;
+  padding: 0 var(--s-4);
+}
+.rail__mark {
+  flex: none;
+}
+.rail__name {
+  font-weight: var(--weight-head);
+  font-size: var(--text-md);
+  letter-spacing: -0.01em;
+  line-height: 1.1;
+}
+.rail__nav {
+  display: grid;
+  gap: 2px;
+  padding: var(--s-2);
+}
+.rail__item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  height: 40px;
+  padding: 0 var(--s-3);
+  border: 0;
+  border-radius: var(--r-2);
+  background: transparent;
+  color: var(--ff-ice);
+  font-weight: var(--weight-label);
+  text-align: left;
+  cursor: pointer;
+}
+.rail__item:hover {
+  color: var(--ff-white);
+  background: rgba(138, 204, 239, 0.08);
+}
+.rail__item[aria-current="page"] {
+  color: var(--ff-white);
+  background: var(--rail-active);
+}
+.rail__item[aria-current="page"]::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 8px;
+  bottom: 8px;
+  width: 3px;
+  border-radius: var(--r-1);
+  background: var(--ff-yeti);
+}
+.rail__item:focus-visible {
+  outline-color: var(--ff-yeti);
+}
+.rail__count {
+  margin-left: auto;
+  min-width: 22px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: var(--r-pill);
+  background: var(--ff-yeti);
+  color: #0a1f2d;
+  font-family: var(--font-num);
+  font-size: var(--text-sm);
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+  font-variant-numeric: tabular-nums;
+}
+.rail__foot {
+  margin-top: auto;
+  padding: var(--s-4);
+  display: grid;
+  gap: var(--s-3);
+}
+/* Logo slot. The YETI files are not in assets/brand yet, so this is the plain
+   text placeholder SPEC.md 12.4 asks for. Clear space: one Y-height all round. */
+.brand-placeholder {
+  display: inline-flex;
+  flex-direction: column;
+  align-self: start;
+  padding: 0.9em;
+  font-weight: var(--weight-head);
+  line-height: 0.95;
+  color: var(--ff-white);
+  border: 1px dashed rgba(138, 204, 239, 0.45);
+  border-radius: var(--r-2);
+}
+.brand-placeholder small {
+  font-family: var(--font-num);
+  font-weight: 600;
+  font-size: var(--text-xs);
+  color: var(--ff-ice);
+  margin-top: var(--s-1);
+}
+.rail__demo {
+  font-family: var(--font-num);
+  font-size: var(--text-sm);
+  color: var(--ff-ice);
+}
+
+/* ---- Status bar: always visible ---- */
+.status {
+  grid-area: status;
+  display: flex;
+  align-items: center;
+  gap: var(--s-1);
+  padding: 0 var(--s-3);
+  background: var(--bg-chrome);
+  border-bottom: 1px solid var(--border);
+  font-size: var(--text-sm);
+  overflow: hidden;
+}
+.status__item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  height: 26px;
+  padding: 0 var(--s-2);
+  border: 0;
+  border-radius: var(--r-2);
+  background: transparent;
+  color: var(--text-muted);
+  white-space: nowrap;
+  cursor: pointer;
+  font-weight: 600;
+  font-size: var(--text-sm);
+}
+.status__item:hover {
+  background: var(--surface-raised);
+  color: var(--text);
+}
+.status__item strong {
+  color: var(--text);
+  font-weight: var(--weight-label);
+}
+.status__sep {
+  width: 1px;
+  height: 16px;
+  background: var(--border);
+  margin: 0 var(--s-1);
+}
+.status__spacer {
+  flex: 1;
+}
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--text-faint);
+}
+.dot--on {
+  background: var(--ff-yeti);
+}
+.dot--busy {
+  background: var(--ff-cyan);
+}
+
+/* ---- Main ---- */
+.main {
+  grid-area: main;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.page {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+}
+.page__body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: var(--s-5) var(--s-6) var(--s-8);
+}
+
+/* ---- Drawer ---- */
+.drawer {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: var(--drawer-w);
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border-left: 1px solid var(--border-strong);
+  box-shadow: var(--shadow);
+  z-index: 5;
+  animation: drawer-in var(--t-med) var(--ease-out);
+}
+@keyframes drawer-in {
+  from {
+    transform: translateX(24px);
+    opacity: 0;
+  }
+}
+.drawer__head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-2);
+  padding: var(--s-4) var(--s-4) var(--s-3) var(--s-5);
+  border-bottom: 1px solid var(--border);
+}
+.drawer__body {
+  flex: 1;
+  overflow: auto;
+  padding: var(--s-4) var(--s-5) var(--s-6);
+  display: grid;
+  align-content: start;
+  gap: var(--s-5);
+}
+
+/* ---- Toasts ---- */
+.toasts {
+  position: fixed;
+  right: var(--s-5);
+  bottom: var(--s-5);
+  display: grid;
+  gap: var(--s-2);
+  z-index: 50;
+  max-width: 420px;
+}
+.toast {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-2);
+  padding: var(--s-3) var(--s-4);
+  background: var(--ff-prussian);
+  color: var(--ff-white);
+  border-left: 3px solid var(--ff-yeti);
+  box-shadow: var(--shadow);
+  font-size: var(--text-base);
+  cursor: pointer;
+  animation: toast-in var(--t-med) var(--ease-out);
+}
+.toast--error {
+  border-left-color: var(--ff-white);
+}
+.toast__action {
+  margin-left: auto;
+  color: var(--ff-ice);
+  font-weight: var(--weight-label);
+  background: none;
+  border: 0;
+  cursor: pointer;
+  text-decoration: underline;
+}
+@keyframes toast-in {
+  from {
+    transform: translateY(8px);
+    opacity: 0;
+  }
+}
+
+/* ---- Banner (Driver Station offers, crash notes) ---- */
+.banner {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  margin: var(--s-3) var(--s-6) 0;
+  padding: var(--s-2) var(--s-3);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  font-size: var(--text-base);
+}
+
+/* ---- Drop overlay ---- */
+.drop {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  background: var(--scrim);
+  animation: fade-in var(--t-fast) var(--ease-out);
+}
+.drop__card {
+  padding: var(--s-8) var(--s-10);
+  background: var(--surface);
+  border: 2px dashed var(--accent);
+  text-align: center;
+  display: grid;
+  gap: var(--s-2);
+  justify-items: center;
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* ---- Empty and error states ---- */
+.empty {
+  display: grid;
+  justify-items: start;
+  gap: var(--s-3);
+  max-width: 460px;
+  margin: var(--s-10) auto;
+  padding: var(--s-6);
+}
+.empty__title {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: var(--weight-head);
+  color: var(--heading);
+}
+.empty p {
+  margin: 0;
+  color: var(--text-muted);
+}
+.notice {
+  display: flex;
+  gap: var(--s-2);
+  align-items: flex-start;
+  padding: var(--s-3);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--text-muted);
+  background: var(--surface);
+  color: var(--text);
+}
+.notice svg {
+  flex: none;
+  margin-top: 2px;
+}
