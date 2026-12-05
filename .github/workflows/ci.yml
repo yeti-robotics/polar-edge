@@ -103,12 +103,12 @@ jobs:
           app="src-tauri/target/release/bundle/macos/Flash Freeze.app"
           test -d "$app" || { echo "Flash Freeze.app was not built"; exit 1; }
           codesign --verify --deep --strict "$app"
-          lipo -archs "$app/Contents/MacOS/flash-freeze"
+          lipo -archs "$app/Contents/MacOS/Flash Freeze"
           result="$RUNNER_TEMP/smoke.json"
           export FLASHFREEZE_SMOKE="$result"
           export FLASHFREEZE_SMOKE_HOLD_SECS=8
           if [ "$HAS_GOOGLE_SECRETS" = "true" ]; then export FLASHFREEZE_SMOKE_REQUIRE_SIGNIN=1; fi
-          "$app/Contents/MacOS/flash-freeze" &
+          "$app/Contents/MacOS/Flash Freeze" &
           pid=$!
           sleep 10
           screencapture -x "$RUNNER_TEMP/flash-freeze.png" || echo "screenshot failed (non-fatal)"
@@ -131,8 +131,8 @@ jobs:
           if (-not $setup) { throw "no NSIS installer was built" }
           $p = Start-Process $setup.FullName -ArgumentList '/S' -PassThru -Wait
           if ($p.ExitCode -ne 0) { throw "installer exited with $($p.ExitCode)" }
-          $exe = Get-ChildItem "$env:LOCALAPPDATA", "$env:ProgramFiles" -Filter flash-freeze.exe -Recurse -Depth 3 -ErrorAction SilentlyContinue | Select-Object -First 1
-          if (-not $exe) { throw "flash-freeze.exe not found after install" }
+          $exe = Get-ChildItem "$env:LOCALAPPDATA", "$env:ProgramFiles" -Filter "Flash Freeze.exe" -Recurse -Depth 3 -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $exe) { throw "Flash Freeze.exe not found after install" }
           Write-Host "Installed to $($exe.FullName)"
           $result = Join-Path $env:RUNNER_TEMP "smoke.json"
           $shot = Join-Path $env:RUNNER_TEMP "flash-freeze.png"
