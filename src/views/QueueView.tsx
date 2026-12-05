@@ -98,7 +98,10 @@ export function QueueView({ status, toasts }: { status: Status; toasts: ToastApi
   const importFrom = async (paths: string[], source: "usb" | "folder") => {
     try {
       const r = await api.importPaths(paths, source);
-      toasts.done(r.queued ? `${plural(r.queued, "log")} queued.${r.duplicates ? ` ${r.duplicates} already in Drive.` : ""}` : r.duplicates ? "Those logs are already in Drive." : "No .wpilog files found there.");
+      toasts.done(
+        (r.queued ? `${plural(r.queued, "log")} queued.${r.duplicates ? ` ${r.duplicates} already in Drive.` : ""}` : r.duplicates ? "Those logs are already in Drive." : "No .wpilog files found there.") +
+          (r.skipped.length ? ` ${r.skipped.length} skipped: ${r.skipped[0]}.` : ""),
+      );
     } catch (e) {
       toasts.error(errorText(e));
     }

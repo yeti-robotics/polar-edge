@@ -69,8 +69,10 @@ export default function App() {
       }),
       on<PullReport>("pull-done", (r) => {
         refreshSoon();
+        const skipped = r.skipped.length ? ` ${r.skipped.length} skipped: ${r.skipped[0]}${r.skipped.length > 1 ? ", and more" : ""}.` : "";
         if (r.copied === 0 && r.skipped.length === 0) toasts.info("Nothing new on the robot.");
-        else toasts.done(`${plural(r.copied, "log")} off the robot.${r.duplicates ? ` ${r.duplicates} already in Drive.` : ""}${r.queued ? " Uploading now." : ""}${r.freed ? ` Freed ${r.freed} on the robot.` : ""}`);
+        else if (r.copied === 0) toasts.error(`Nothing pulled.${skipped}`);
+        else toasts.done(`${plural(r.copied, "log")} off the robot.${r.duplicates ? ` ${r.duplicates} already in Drive.` : ""}${r.queued ? " Uploading now." : ""}${r.freed ? ` Freed ${r.freed} on the robot.` : ""}${skipped}`);
       }),
       on<string>("pull-error", (e) => {
         refreshSoon();

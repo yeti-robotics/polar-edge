@@ -186,7 +186,10 @@ export function LogsView({ toasts, onView }: { toasts: ToastApi; onView: (v: "ro
     const paths = Array.isArray(picked) ? picked : [picked];
     try {
       const r = await api.importPaths(paths, "folder");
-      toasts.done(r.queued ? `${plural(r.queued, "log")} queued for Drive.${r.duplicates ? ` ${r.duplicates} already there.` : ""}` : r.duplicates ? "Those logs are already in Drive." : "No .wpilog files in that folder.");
+      toasts.done(
+        (r.queued ? `${plural(r.queued, "log")} queued for Drive.${r.duplicates ? ` ${r.duplicates} already there.` : ""}` : r.duplicates ? "Those logs are already in Drive." : "No .wpilog files in that folder.") +
+          (r.skipped.length ? ` ${r.skipped.length} skipped: ${r.skipped[0]}.` : ""),
+      );
     } catch (e) {
       toasts.error(errorText(e));
     }
