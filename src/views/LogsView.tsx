@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, FolderInput, RefreshCw, Search, X } from "lucide-react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { api, errorText, Facets, LogFilter, LogRow, on, SortKey } from "../api";
@@ -135,8 +135,17 @@ export function LogsView({ toasts, onView }: { toasts: ToastApi; onView: (v: "ro
     [toasts],
   );
 
+  // The keyboard handler is registered once and reads the latest state from a
+  // ref updated before paint. Re-registering it per render left a window where
+  // a key press after filtering hit the old handler with the old rows, and
+  // selected a row that was no longer listed (seen on slow CI Macs).
+  const keyState = useRef({ rows, selIndex, selRow, selected, loadMore, openSelected });
+  useLayoutEffect(() => {
+    keyState.current = { rows, selIndex, selRow, selected, loadMore, openSelected };
+  });
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      const { rows, selIndex, selRow, selected, loadMore, openSelected } = keyState.current;
       if (e.key === "/" && !isTyping(e)) {
         e.preventDefault();
         searchRef.current?.focus();
@@ -161,7 +170,7 @@ export function LogsView({ toasts, onView }: { toasts: ToastApi; onView: (v: "ro
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [rows, selIndex, selRow, selected, loadMore, openSelected]);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const setSort = (key: SortKey) =>
     setFilter((f) => ({ ...f, sort: key, desc: f.sort === key ? !f.desc : key === "time" || key === "size" }));
