@@ -23,9 +23,10 @@ const PIECE: usize = 256 * 1024;
 /// What a signed-in user may do in the shared drive, like Drive's roles.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Role {
-    /// Content manager: edit and trash anything.
+    /// Content manager (Drive's `fileOrganizer`): add, edit, and trash.
     Manager,
-    /// Contributor: edit anything, trash only what they added.
+    /// Contributor (Drive's `writer`): add and edit, but not trash. Per the
+    /// Drive docs, trashing in a shared drive needs `fileOrganizer` or higher.
     Contributor,
     /// Viewer: read only.
     Viewer,
@@ -33,7 +34,6 @@ pub enum Role {
 
 struct Entry {
     file: RemoteFile,
-    creator: String,
     content: Option<Vec<u8>>,
 }
 
@@ -54,6 +54,7 @@ struct State {
     next_id: u64,
     sessions: HashMap<String, Session>,
     roles: HashMap<String, Role>,
+    restricted: std::collections::HashSet<String>,
     page_size: usize,
     /// Keep uploaded bytes (tests and demo) or only their checksum (benchmark).
     store_content: bool,
@@ -91,6 +92,7 @@ impl FakeDrive {
             next_id: 0,
             sessions: HashMap::new(),
             roles: HashMap::new(),
+            restricted: Default::default(),
             page_size: 100,
             store_content: true,
             upload_bps: 0,
@@ -100,7 +102,7 @@ impl FakeDrive {
             expire_sessions: false,
         };
         let root = blank(&drive_id, "Team Logs", None, FOLDER_MIME, user);
-        state.entries.insert(drive_id.clone(), Entry { file: root, creator: user.into(), content: None });
+        state.entries.insert(drive_id.clone(), Entry { file: root, content: None });
         Self { state: Arc::new(Mutex::new(state)), user: user.to_string(), drive_id }
     }
 
@@ -168,7 +170,7 @@ impl FakeDrive {
         let mut s = self.lock();
         let id = next_id(&mut s);
         let f = blank(&id, name, Some(parent), FOLDER_MIME, &self.user);
-        commit(&mut s, Entry { file: f, creator: self.user.clone(), content: None });
+        commit(&mut s, Entry { file: f, content: None });
         id
     }
 
@@ -189,7 +191,7 @@ impl FakeDrive {
         f.app_properties = props;
         f.description = description;
         let content = s.store_content.then(|| bytes.to_vec());
-        commit(&mut s, Entry { file: f, creator: self.user.clone(), content });
+        commit(&mut s, Entry { file: f, content });
         id
     }
 
@@ -207,13 +209,20 @@ impl FakeDrive {
         let role = s.roles.get(&self.user).copied().unwrap_or(Role::Manager);
         let mut f = e.file.clone();
         f.can_edit = role != Role::Viewer;
-        f.can_trash = match role {
-            Role::Manager => true,
-            Role::Contributor => e.creator == self.user,
-            Role::Viewer => false,
-        };
+        // A file can also be locked down on its own (see `restrict`).
+        f.can_trash = role == Role::Manager && !self.restricted(s, &e.file.id);
+        f.can_edit = f.can_edit && !self.restricted(s, &e.file.id);
         f.web_view_link = Some(format!("https://drive.google.com/file/d/{}/view", f.id));
         f
+    }
+
+    fn restricted(&self, s: &State, id: &str) -> bool {
+        s.restricted.contains(id)
+    }
+
+    /// Make one file read-only for everyone (like a mentor locking a reference log).
+    pub fn restrict(&self, file_id: &str) {
+        self.lock().restricted.insert(file_id.to_string());
     }
 
     fn get(&self, s: &State, id: &str) -> Result<RemoteFile> {
@@ -240,7 +249,7 @@ impl FakeDrive {
         f.size = Some(sess.size);
         f.app_properties = sess.meta.app_properties.clone();
         f.description = sess.meta.description.clone();
-        commit(s, Entry { file: f, creator: sess.user.clone(), content: sess.content });
+        commit(s, Entry { file: f, content: sess.content });
         self.get(s, &id).expect("just created")
     }
 
@@ -374,7 +383,7 @@ impl DriveApi for FakeDrive {
         self.get(&s, parent_id)?;
         let id = next_id(&mut s);
         let f = blank(&id, name, Some(parent_id), FOLDER_MIME, &self.user);
-        commit(&mut s, Entry { file: f, creator: self.user.clone(), content: None });
+        commit(&mut s, Entry { file: f, content: None });
         self.get(&s, &id)
     }
 
@@ -537,7 +546,7 @@ mod tests {
         let id = drive.seed_file(&drive.drive_id.clone(), "a.wpilog", b"a", BTreeMap::new(), None);
         let student = drive.as_user("student@team.org");
         drive.set_role("student@team.org", Role::Contributor);
-        assert!(!student.get_file(&id).await.unwrap().can_trash, "contributors can't trash others' files");
+        assert!(!student.get_file(&id).await.unwrap().can_trash, "contributors can't trash in a shared drive");
         assert!(student.trash_file(&id).await.is_err());
         drive.set_role("mentor@team.org", Role::Viewer);
         assert!(!drive.as_user("mentor@team.org").get_file(&id).await.unwrap().can_edit);

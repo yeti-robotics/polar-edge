@@ -69,7 +69,9 @@ pub async fn build(dir: &Path) -> Result<(Library<Backend>, FakeRobots)> {
     std::fs::create_dir_all(dir)?;
     let drive = FakeDrive::new(ME);
     let root = drive.drive_id.clone();
-    drive.set_role(ME, Role::Contributor); // so Delete shows only on your own uploads
+    // Content manager: may trash. The mentor's reference logs are locked, so
+    // the demo also shows a log whose Delete button is hidden.
+    drive.set_role(ME, Role::Manager);
     let mut years: BTreeMap<String, String> = BTreeMap::new();
 
     for (i, s) in SEASON.iter().enumerate() {
@@ -87,7 +89,10 @@ pub async fn build(dir: &Path) -> Result<(Library<Backend>, FakeRobots)> {
         let mut props = m.to_properties(&md5, &format!("demo-{i}"));
         props.remove("ffByName");
         let handle = drive.as_user(by);
-        handle.seed_file(&parent, s.name, &bytes, props, (!s.notes.is_empty()).then(|| s.notes.to_string()));
+        let id = handle.seed_file(&parent, s.name, &bytes, props, (!s.notes.is_empty()).then(|| s.notes.to_string()));
+        if s.by == 4 {
+            drive.restrict(&id);
+        }
     }
     drive.set_upload_speed(DEMO_UPLOAD_BPS);
 
@@ -140,8 +145,8 @@ mod tests {
         assert!(facets.events.iter().any(|e| e.value == "NCWAK"));
         assert!(facets.uploaders.len() >= 4);
         let mine = lib.index.query(&crate::index::LogFilter { uploader: Some(ME.into()), ..Default::default() }).unwrap();
-        assert!(mine.rows.iter().all(|r| r.can_trash), "you can trash your own uploads");
-        let theirs = lib.index.query(&crate::index::LogFilter { uploader: Some(TEAMMATES[0].into()), ..Default::default() }).unwrap();
-        assert!(theirs.rows.iter().all(|r| !r.can_trash), "but not a teammate's");
+        assert!(mine.rows.iter().all(|r| r.can_trash && r.can_edit), "a content manager can trash");
+        let locked = lib.index.query(&crate::index::LogFilter { uploader: Some(TEAMMATES[3].into()), ..Default::default() }).unwrap();
+        assert!(!locked.rows.is_empty() && locked.rows.iter().all(|r| !r.can_trash && !r.can_edit), "the mentor's logs are view only");
     }
 }
