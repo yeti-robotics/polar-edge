@@ -305,7 +305,7 @@ export function LogsView({ toasts, onView }: { toasts: ToastApi; onView: (v: "ro
         )}
       </div>
 
-      {error && <div className="banner edge">Can't read the catalog: {error}</div>}
+      {error && <div className="banner">Can't read the catalog: {error}</div>}
 
       <div className="logs__body">
       <div className="logs__main">

@@ -167,7 +167,7 @@ export default function App() {
       <StatusBar status={status} uploadRate={uploadRate} onView={setView} />
       <main className="main">
         {updater.version && view !== "settings" && (
-          <div className="banner edge">
+          <div className="banner">
             <Download size={16} aria-hidden="true" /> Flash Freeze {updater.version} is ready.
             <button className="link" onClick={() => setView("settings")}>
               Install it from Settings

@@ -21,20 +21,20 @@ function Cables({ controller }: { controller: Controller }) {
   const sc = controller === "systemcore";
   return (
     <div className="cables">
-      <div className="cable edge">
+      <div className="cable">
         <strong>
           <Cable size={16} aria-hidden="true" /> Ethernet
         </strong>
         <span>From this laptop to the {sc ? "Systemcore" : "radio or roboRIO"}. Works in the pits.</span>
       </div>
-      <div className="cable edge">
+      <div className="cable">
         <strong>
           <Usb size={16} aria-hidden="true" /> USB
         </strong>
         <span>{sc ? "USB-C from this laptop to the Systemcore." : "USB-B from this laptop to the roboRIO."}</span>
       </div>
       {sc && (
-        <div className="cable edge">
+        <div className="cable">
           <strong>
             <Wifi size={16} aria-hidden="true" /> Its own Wi-Fi
           </strong>
@@ -180,7 +180,7 @@ export function RobotView({ status, toasts }: { status: RobotStatus; toasts: Toa
               </div>
             </div>
             {status.message && status.message.includes("refused") && (
-              <p className="notice edge">
+              <p className="notice">
                 <TriangleAlert size={16} aria-hidden="true" /> {status.message}
               </p>
             )}
@@ -188,7 +188,7 @@ export function RobotView({ status, toasts }: { status: RobotStatus; toasts: Toa
           </>
         )}
 
-        {error && found && <p className="notice edge">{error}</p>}
+        {error && found && <p className="notice">{error}</p>}
 
         {files.length > 0 && (
           <section aria-label="Logs on the robot" className="settings__section">

@@ -1,4 +1,6 @@
-/* App shell: rail, status strip, main area, drawer, toasts, empty states. */
+/* App shell: rail, status strip, main area, drawer, toasts, empty states.
+   No outlines: the rail is a white sheet beside the grey desk, panels are
+   matte layers, and space does the grouping. */
 
 .shell {
   display: grid;
@@ -10,17 +12,15 @@
   height: 100%;
 }
 
-/* ---- Rail: a white page with the logo on top ---- */
+/* ---- Rail ---- */
 .rail {
   grid-area: rail;
   display: flex;
   flex-direction: column;
   background: var(--card);
-  border-right: var(--stroke) solid var(--hairline);
-  padding: var(--s-5) var(--s-4) var(--s-4);
+  padding: var(--s-6) var(--s-4) var(--s-5);
 }
-/* Clear space around the logo equals the height of the Y (about a third of
-   the lockup's height), so the plate and the gap below honour it. */
+/* Clear space around the logo equals the height of the Y. */
 .logo {
   display: block;
   align-self: flex-start;
@@ -52,7 +52,7 @@
 .rail__nav {
   display: grid;
   gap: var(--s-1);
-  margin-top: var(--s-6);
+  margin-top: var(--s-8);
 }
 .rail__item {
   position: relative;
@@ -77,11 +77,11 @@
   flex: none;
 }
 .rail__item:hover {
-  background: var(--card-sunk);
+  background: var(--fill);
   color: var(--ink);
 }
 .rail__item[aria-current="page"] {
-  background: var(--card-sunk);
+  background: var(--fill);
   color: var(--ink);
   font-weight: 700;
 }
@@ -118,15 +118,14 @@
   white-space: nowrap;
 }
 
-/* ---- Status strip: always visible, quiet ---- */
+/* ---- Status strip: on the desk, grouped by space ---- */
 .status {
   grid-area: status;
   display: flex;
   align-items: center;
-  gap: var(--s-1);
+  gap: var(--s-5);
   padding: 0 var(--s-6);
   background: var(--paper);
-  border-bottom: var(--stroke) solid var(--hairline);
   font-size: var(--text-row);
   overflow: hidden;
 }
@@ -147,7 +146,7 @@
   transition: background-color var(--t-fast) var(--ease);
 }
 .status__item:hover {
-  background: var(--card-sunk);
+  background: var(--fill);
   color: var(--ink);
 }
 .status__item strong {
@@ -155,31 +154,22 @@
   font-weight: 700;
 }
 .status__sep {
-  width: 1px;
-  height: 16px;
-  background: var(--hairline);
-  margin: 0 var(--s-2);
-}
-.status__spacer {
-  flex: 1;
+  display: none;
 }
 .dot {
   width: 8px;
   height: 8px;
   border-radius: 50%;
   flex: none;
-  border: 1.5px solid var(--ink-3);
+  background: var(--track);
 }
 .dot--on {
-  border-color: var(--b4);
   background: var(--b4);
 }
 :root[data-theme="dark"] .dot--on {
-  border-color: var(--b6);
   background: var(--b6);
 }
 .dot--busy {
-  border-color: var(--b5);
   background: var(--b5);
 }
 
@@ -192,6 +182,7 @@
   min-width: 0;
   min-height: 0;
   overflow: hidden;
+  background: var(--paper);
 }
 .page {
   display: flex;
@@ -203,10 +194,10 @@
   flex: 1;
   min-height: 0;
   overflow: auto;
-  padding: var(--s-6) var(--s-8) var(--s-10);
+  padding: var(--s-8) var(--s-8) var(--s-12);
 }
 
-/* ---- Drawer: a card beside the table, not an overlay ---- */
+/* ---- Drawer: a sheet beside the table ---- */
 .drawer {
   flex: none;
   width: var(--drawer-w);
@@ -214,7 +205,6 @@
   flex-direction: column;
   min-height: 0;
   background: var(--card);
-  border: var(--stroke) solid var(--line);
   border-radius: var(--r-drawer);
   overflow: hidden;
   animation: drawer-in var(--t-enter) var(--ease);
@@ -229,19 +219,18 @@
   display: flex;
   align-items: flex-start;
   gap: var(--s-2);
-  padding: var(--s-5) var(--s-4) var(--s-4) var(--s-6);
-  border-bottom: var(--stroke) solid var(--hairline);
+  padding: var(--s-6) var(--s-4) var(--s-2) var(--s-6);
 }
 .drawer__body {
   flex: 1;
   overflow: auto;
-  padding: var(--s-5) var(--s-6) var(--s-6);
+  padding: var(--s-4) var(--s-6) var(--s-8);
   display: grid;
   align-content: start;
-  gap: var(--s-6);
+  gap: var(--s-8);
 }
 
-/* ---- Toasts: a small card with an edge bar ---- */
+/* ---- Toasts: solid inverse chips ---- */
 .toasts {
   position: fixed;
   right: var(--s-6);
@@ -255,12 +244,10 @@
   display: flex;
   align-items: flex-start;
   gap: var(--s-3);
-  padding: var(--s-3) var(--s-4) var(--s-3) var(--s-5);
-  background: var(--card);
-  color: var(--ink);
-  border: var(--stroke) solid var(--line);
+  padding: var(--s-4) var(--s-5);
+  background: var(--toast-bg);
+  color: var(--toast-ink);
   border-radius: var(--r-control);
-  box-shadow: 0 8px 24px rgba(17, 17, 17, 0.12);
   font-size: var(--text-base);
   cursor: pointer;
   animation: toast-in var(--t-enter) var(--ease);
@@ -269,12 +256,9 @@
   flex: none;
   margin-top: 2px;
 }
-.toast--error {
-  --edge-color: var(--ink);
-}
 .toast__action {
   margin-left: auto;
-  color: var(--accent-ink);
+  color: var(--toast-link);
   font-weight: 700;
   background: none;
   border: 0;
@@ -289,17 +273,30 @@
   }
 }
 
-/* ---- Banner ---- */
+/* ---- Banner and notices: matte panels ---- */
 .banner {
   display: flex;
   align-items: center;
   gap: var(--s-3);
   margin: var(--s-4) var(--s-8) 0;
-  padding: var(--s-3) var(--s-4) var(--s-3) var(--s-5);
+  padding: var(--s-4) var(--s-5);
   background: var(--card);
-  border: var(--stroke) solid var(--line);
   border-radius: var(--r-control);
   font-weight: 600;
+}
+.notice {
+  display: flex;
+  gap: var(--s-3);
+  align-items: flex-start;
+  margin: 0;
+  padding: var(--s-4) var(--s-5);
+  border-radius: var(--r-control);
+  background: var(--fill);
+  color: var(--ink);
+}
+.notice svg {
+  flex: none;
+  margin-top: 2px;
 }
 
 /* ---- Drop overlay ---- */
@@ -316,9 +313,8 @@
   display: grid;
   justify-items: center;
   gap: var(--s-2);
-  padding: var(--s-10) var(--s-12);
+  padding: var(--s-12) var(--s-12);
   background: var(--card);
-  border: 2px dashed var(--ink);
   border-radius: var(--r-drawer);
   text-align: center;
 }
@@ -333,18 +329,18 @@
   display: grid;
   grid-template-columns: auto 1fr;
   align-items: center;
-  gap: var(--s-8);
-  max-width: 640px;
-  margin: var(--s-10) auto;
+  gap: var(--s-10);
+  max-width: 680px;
+  margin: var(--s-12) auto;
   padding: var(--s-6);
 }
 .empty__mascot {
-  width: 148px;
+  width: 156px;
   height: auto;
 }
 .empty__body {
   display: grid;
-  gap: var(--s-3);
+  gap: var(--s-4);
   justify-items: start;
 }
 .empty__body p {
@@ -354,23 +350,6 @@
 }
 .empty--small {
   grid-template-columns: 1fr;
-  margin: var(--s-8) auto;
+  margin: var(--s-10) auto;
   text-align: left;
-}
-
-.notice {
-  display: flex;
-  gap: var(--s-3);
-  align-items: flex-start;
-  margin: 0;
-  padding: var(--s-3) var(--s-4) var(--s-3) var(--s-5);
-  border: var(--stroke) solid var(--line);
-  border-radius: var(--r-control);
-  background: var(--card);
-  color: var(--ink);
-  --edge-color: var(--ink);
-}
-.notice svg {
-  flex: none;
-  margin-top: 2px;
 }

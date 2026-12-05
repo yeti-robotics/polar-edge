@@ -13,8 +13,8 @@ const SET = "\u0000set";
 function ProfileFields({ c, value, defaults, onChange }: { c: Controller; value: ProfileOverride; defaults: Profile | null; onChange: (v: ProfileOverride) => void }) {
   const name = controllerLabel(c);
   return (
-    <fieldset className="settings__group">
-      <legend>{name} connection</legend>
+    <div className="settings__group" role="group" aria-label={`${name} connection`}>
+      <h3 className="settings__group-title">{name} connection</h3>
       <label className="field">
         <span className="field__label">Robot address</span>
         <input className="input mono" value={value.address ?? ""} placeholder={defaults?.addresses[0] ?? ""} onChange={(e) => onChange({ ...value, address: e.target.value || null })} />
@@ -46,7 +46,7 @@ function ProfileFields({ c, value, defaults, onChange }: { c: Controller; value:
         />
         <span className="field__hint">Comma separated, full paths on the robot. Blank uses the defaults.</span>
       </label>
-    </fieldset>
+    </div>
   );
 }
 

@@ -168,7 +168,7 @@ export function QueueView({ status, toasts }: { status: Status; toasts: ToastApi
           </>
         }
       />
-      {paused && active.length > 0 && <div className="banner edge">Uploads paused. They pick up where they left off.</div>}
+      {paused && active.length > 0 && <div className="banner">Uploads paused. They pick up where they left off.</div>}
       <div className="page__body queue">
         <div className="sources btn-row">
           <button className="btn" onClick={pickFolder}>
@@ -207,7 +207,7 @@ export function QueueView({ status, toasts }: { status: Status; toasts: ToastApi
                     Clear finished
                   </button>
                 </div>
-                <ul className="jobs" aria-label="Finished uploads">
+                <ul className="jobs jobs--done" aria-label="Finished uploads">
                   {finished.slice(0, 200).map((j) => (
                     <JobRow key={j.id} job={j} live={progress[j.id]} freezing={freezing.has(j.id)} onAct={act} />
                   ))}
@@ -228,7 +228,7 @@ function JobRow({ job: j, live, freezing, onAct }: { job: Job; live?: { sent: nu
   const done = j.state === "done";
   const cls = done ? (freezing ? "is-freezing" : "is-frozen") : "";
   return (
-    <li className={`job edge job--${j.state} ${cls}`}>
+    <li className={`job job--${j.state} ${cls}`}>
       <div className="job__main">
         <span className="job__name mono" title={j.name}>
           {j.name}

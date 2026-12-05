@@ -45,7 +45,7 @@ export function Toasts({ state }: { state: ToastApi }) {
       {state.list.map((t) => {
         const Icon = icons[t.kind];
         return (
-          <div key={t.id} className={`toast edge toast--${t.kind}`} onClick={() => state.dismiss(t.id)}>
+          <div key={t.id} className={`toast toast--${t.kind}`} onClick={() => state.dismiss(t.id)}>
             <Icon size={16} aria-hidden="true" />
             <span>{t.text}</span>
             {t.action && (

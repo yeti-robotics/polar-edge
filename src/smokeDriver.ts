@@ -103,7 +103,8 @@ export async function runSmokeUi(setView: (v: View) => void): Promise<void> {
       document.documentElement.dataset.theme = "light";
       await sleep(200);
       const bg = getComputedStyle(document.body).backgroundColor;
-      if (!bg.includes("249")) throw new Error(`light background not applied: ${bg}`);
+      const [r, g, b] = (bg.match(/\d+/g) ?? []).map(Number);
+      if (!(r > 200 && g > 200 && b > 200)) throw new Error(`light background not applied: ${bg}`);
       document.documentElement.dataset.theme = "dark";
       setView("logs");
     });

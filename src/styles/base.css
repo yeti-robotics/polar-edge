@@ -159,7 +159,7 @@ a,
   color: var(--accent-ink);
 }
 
-/* ---- Buttons ---- */
+/* ---- Buttons: tonal fills, never outlines ---- */
 .btn {
   display: inline-flex;
   align-items: center;
@@ -167,9 +167,9 @@ a,
   gap: var(--s-2);
   height: 36px;
   padding: 0 var(--s-4);
-  border: var(--stroke-strong) solid var(--ink);
+  border: 0;
   border-radius: var(--r-control);
-  background: var(--card);
+  background: var(--fill);
   color: var(--ink);
   font-size: var(--text-base);
   font-weight: 700;
@@ -184,7 +184,7 @@ a,
   flex: none;
 }
 .btn:hover:not(:disabled) {
-  background: var(--card-sunk);
+  background: var(--fill-hover);
 }
 .btn:active:not(:disabled) {
   transform: scale(0.98);
@@ -194,11 +194,10 @@ a,
   cursor: not-allowed;
 }
 .btn--quiet {
-  border-color: transparent;
   background: transparent;
 }
 .btn--quiet:hover:not(:disabled) {
-  background: var(--card-sunk);
+  background: var(--fill);
 }
 .btn--small {
   height: 30px;
@@ -214,14 +213,13 @@ a,
   width: 30px;
 }
 
-/* Primary: YETI Blue with the guide's arrow box. */
+/* Primary: YETI Blue with the guide's arrow chip. */
 .btn--primary {
   height: 44px;
-  padding: 0 4px 0 var(--s-5);
+  padding: 0 5px 0 var(--s-5);
   gap: var(--s-4);
   background: var(--accent);
   color: var(--on-accent);
-  border-color: var(--black);
   font-size: 15px;
 }
 .btn--primary:hover:not(:disabled) {
@@ -232,7 +230,6 @@ a,
   place-items: center;
   width: 34px;
   height: 34px;
-  border: var(--stroke-strong) solid var(--black);
   border-radius: 8px;
   background: var(--white);
   color: var(--black);
@@ -253,7 +250,6 @@ a,
 .btn--danger {
   background: var(--ink);
   color: var(--card);
-  border-color: var(--ink);
 }
 .btn--danger:hover:not(:disabled) {
   background: var(--ink-2);
@@ -266,32 +262,29 @@ a,
   align-items: center;
 }
 
-/* ---- Cards: the guide's thin black line, rounded ---- */
+/* ---- Surfaces: matte layers, no outlines ---- */
 .card {
   position: relative;
   background: var(--card);
-  border: var(--stroke) solid var(--line);
   border-radius: var(--r-card);
-  padding: var(--s-6);
+  padding: var(--s-8);
 }
-.edge {
-  position: relative;
-  overflow: hidden;
+.panel {
+  background: var(--card-2);
+  border-radius: var(--r-control);
+  padding: var(--s-5);
 }
-.edge::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  width: var(--edge);
-  background: var(--edge-color, var(--accent));
+.divider {
+  height: 1px;
+  background: var(--hairline);
+  border: 0;
+  margin: 0;
 }
 
-/* ---- Inputs ---- */
+/* ---- Fields: matte wells ---- */
 .field {
   display: grid;
-  gap: 6px;
+  gap: var(--s-2);
 }
 .field__hint {
   font-size: var(--text-sm);
@@ -301,38 +294,46 @@ a,
 .select,
 .textarea {
   width: 100%;
-  min-height: 36px;
+  min-height: 40px;
   padding: 0 var(--s-3);
-  border: var(--stroke) solid var(--control);
+  border: 0;
   border-radius: var(--r-control);
-  background: var(--card);
+  background-color: var(--fill);
   color: var(--ink);
   font-size: var(--text-base);
-  transition: border-color var(--t-fast) var(--ease);
+  transition: background-color var(--t-fast) var(--ease);
 }
 .textarea {
-  padding: var(--s-2) var(--s-3);
-  min-height: 92px;
+  padding: var(--s-3);
+  min-height: 104px;
   resize: vertical;
-  line-height: 1.45;
+  line-height: 1.5;
 }
+/* Native selects ignore height on macOS; draw our own matte one. */
 .select {
+  appearance: none;
+  -webkit-appearance: none;
+  height: 40px;
+  padding-right: 36px;
+  background-image: var(--chevron);
+  background-repeat: no-repeat;
+  background-position: right 14px center;
   cursor: pointer;
 }
 .input:hover,
 .select:hover,
 .textarea:hover {
-  border-color: var(--ink);
+  background-color: var(--fill-hover);
 }
 .input::placeholder,
 .textarea::placeholder {
   color: var(--ink-3);
 }
+/* Keyboard focus stays visible: it is a state ring, not a box. */
 .input:focus-visible,
 .select:focus-visible,
 .textarea:focus-visible {
   outline-offset: 0;
-  border-color: var(--focus);
 }
 .input:disabled,
 .select:disabled,
@@ -353,13 +354,12 @@ a,
   flex: none;
 }
 
-/* Segmented control: an outlined pill; the chosen side is solid ink. */
+/* Segmented control: a matte track; the chosen side is solid ink. */
 .segmented {
   display: inline-flex;
-  padding: 3px;
-  border: var(--stroke-strong) solid var(--ink);
+  padding: 4px;
   border-radius: var(--r-pill);
-  background: var(--card);
+  background: var(--fill);
 }
 .segmented button {
   height: 32px;
@@ -390,9 +390,8 @@ a,
   gap: 4px;
   height: 22px;
   padding: 0 var(--s-2);
-  border: var(--stroke) solid var(--hairline);
   border-radius: var(--r-tag);
-  background: var(--card-sunk);
+  background: var(--fill);
   color: var(--ink-2);
   font-size: var(--text-sm);
   font-weight: 600;
@@ -423,16 +422,19 @@ a,
   background: var(--b6);
 }
 .kind--practice::before {
-  border: 2px solid var(--b4);
+  border-radius: 50%;
+  background: var(--b4);
 }
 :root[data-theme="dark"] .kind--practice::before {
-  border-color: var(--b7);
+  background: var(--b7);
 }
 .kind--unknown {
   color: var(--ink-3);
 }
 .kind--unknown::before {
-  border: 1.5px dashed var(--ink-3);
+  height: 3px;
+  border-radius: 2px;
+  background: var(--ink-3);
 }
 
 /* ---- The swatch strip (signature) and the freeze ---- */
@@ -489,7 +491,7 @@ a,
 /* Spinner for real network waits only */
 .spinner {
   display: inline-block;
-  border: 2px solid var(--track);
+  border: 2px solid var(--track); /* the spinner's ring is its shape, not an outline */
   border-top-color: var(--ink);
   border-radius: 50%;
   animation: spin 800ms linear infinite;

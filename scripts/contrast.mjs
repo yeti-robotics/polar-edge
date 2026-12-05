@@ -28,7 +28,15 @@ function resolve(theme, value, depth = 0) {
     if (!(m[1] in theme)) throw new Error(`unknown token --${m[1]}`);
     return resolve(theme, theme[m[1]], depth + 1);
   }
-  if (!/^#[0-9a-f]{6}$/i.test(value)) throw new Error(`not a hex color: ${value}`);
+  // Translucent tones are measured where they sit: composited over a card.
+  const rgba = /^rgba\((\d+),\s*(\d+),\s*(\d+),\s*([\d.]+)\)$/.exec(value);
+  if (rgba) {
+    const under = resolve(theme, "var(--card)", depth + 1);
+    const a = Number(rgba[4]);
+    const mix = [1, 2, 3].map((i) => Math.round(Number(rgba[i]) * a + parseInt(under.slice(2 * i - 1, 2 * i + 1), 16) * (1 - a)));
+    return "#" + mix.map((v) => v.toString(16).padStart(2, "0")).join("");
+  }
+  if (!/^#[0-9a-f]{6}$/i.test(value)) throw new Error(`not a color: ${value}`);
   return value;
 }
 function lum(hex) {
@@ -43,39 +51,42 @@ function ratio(a, b) {
 // [foreground, background, minimum, what it is]
 const BODY = 4.5, LARGE = 3;
 const shared = [
-  ["ink", "paper", BODY, "body text"],
-  ["ink", "card", BODY, "text on cards"],
-  ["ink", "card-sunk", BODY, "text on hover rows and inputs"],
+  ["ink", "paper", BODY, "text on the desk"],
+  ["ink", "card", BODY, "text on sheets"],
+  ["ink", "card-2", BODY, "text on inset panels and the table header"],
+  ["ink", "fill", BODY, "text in fields and tonal buttons"],
   ["ink", "selected", BODY, "selected row text"],
-  ["ink-2", "paper", BODY, "secondary text"],
-  ["ink-2", "card", BODY, "secondary text on cards"],
-  ["ink-2", "card-sunk", BODY, "secondary text on sunk surfaces"],
+  ["ink-2", "paper", BODY, "secondary text on the desk"],
+  ["ink-2", "card", BODY, "secondary text on sheets"],
+  ["ink-2", "card-2", BODY, "secondary text on inset panels"],
+  ["ink-2", "fill", BODY, "secondary text in fields"],
   ["ink-2", "selected", BODY, "secondary text on the selected row"],
-  ["ink-3", "paper", BODY, "muted text"],
-  ["ink-3", "card", BODY, "muted text on cards"],
-  ["accent-ink", "paper", BODY, "accent text and links"],
-  ["accent-ink", "card", BODY, "accent text and links on cards"],
+  ["ink-3", "paper", BODY, "muted text on the desk"],
+  ["ink-3", "card", BODY, "muted text on sheets"],
+  ["ink-3", "card-2", BODY, "muted text on inset panels"],
+  ["ink-3", "fill", BODY, "placeholders in fields"],
+  ["accent-ink", "paper", BODY, "accent text and links on the desk"],
+  ["accent-ink", "card", BODY, "accent text and links on sheets"],
+  ["accent-display", "card", LARGE, "two-tone headline accent on sheets"],
+  ["accent-display", "paper", LARGE, "two-tone headline accent on the desk"],
   ["on-accent", "accent", BODY, "primary button label"],
   ["on-accent", "b7", BODY, "primary button label, hover"],
   ["card", "ink", BODY, "chosen segment and danger button"],
-  ["focus", "paper", LARGE, "focus ring"],
-  ["focus", "card", LARGE, "focus ring on cards"],
-  ["control", "card", LARGE, "input edges"],
-  ["control", "paper", LARGE, "input edges on paper"],
-  ["line", "card", LARGE, "card outlines"],
-  ["line", "paper", LARGE, "card outlines on paper"],
+  ["toast-ink", "toast-bg", BODY, "toast text"],
+  ["toast-link", "toast-bg", BODY, "toast action"],
+  ["focus", "paper", LARGE, "focus ring on the desk"],
+  ["focus", "card", LARGE, "focus ring on sheets"],
+  ["part", "track", LARGE, "progress fill on the track"],
 ];
 // Markers that carry meaning (each also has a word beside it).
 const markers = {
   light: [
     ["b1", "card", LARGE, "match marker"],
     ["b4", "card", LARGE, "practice marker and live dot"],
-    ["part", "track", LARGE, "progress fill on the track"],
   ],
   dark: [
     ["b6", "card", LARGE, "match marker and live dot"],
     ["b7", "card", LARGE, "practice marker"],
-    ["part", "track", LARGE, "progress fill on the track"],
   ],
 };
 // Fixed pairs used directly in components.
@@ -84,7 +95,7 @@ const fixed = [
   ["#111111", "#54b6e5", BODY, "count text on YETI Blue"],
 ];
 // Guideline rule: YETI Blue must never be text on light backgrounds.
-const forbidden = [["#54b6e5", "#ffffff"], ["#54b6e5", "#f9fafb"]];
+const forbidden = [["#54b6e5", "#ffffff"], ["#54b6e5", "#eef0f3"]];
 
 let failed = 0;
 function check(name, theme) {

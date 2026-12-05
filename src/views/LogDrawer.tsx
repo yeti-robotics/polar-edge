@@ -168,7 +168,7 @@ export function LogDrawer({
 
         <section className="edit" aria-label="Edit details">
           <h3 className="section-title">Event, match, and notes</h3>
-          {!row.canEdit && <p className="notice edge">You can view this log, but your Drive access doesn't allow edits. Ask for Contributor access to the shared drive.</p>}
+          {!row.canEdit && <p className="notice">You can view this log, but your Drive access doesn't allow edits. Ask for Contributor access to the shared drive.</p>}
           <div className="edit__grid">
             <label className="field">
               <span className="field__label">Event</span>
@@ -264,7 +264,7 @@ export function LogDrawer({
                 <Trash2 size={14} aria-hidden="true" /> Move to Drive trash
               </button>
             ) : (
-              <div className="confirm edge" role="alertdialog" aria-label="Confirm move to trash">
+              <div className="confirm" role="alertdialog" aria-label="Confirm move to trash">
                 <p>Move this log to Drive's trash? It stays there for 30 days, and anyone in the shared drive can restore it.</p>
                 <div className="btn-row">
                   <button

@@ -39,7 +39,7 @@ function SignIn({ status, toasts }: { status: Status; toasts: ToastApi }) {
   return (
     <>
       <p className="first__lede">Pull logs off the robot, keep them in the team's shared drive, and open any of them in AdvantageScope in two clicks.</p>
-      {status.signInExpired && <p className="notice edge">Your Google sign-in expired. Sign in again; nothing in the queue was lost.</p>}
+      {status.signInExpired && <p className="notice">Your Google sign-in expired. Sign in again; nothing in the queue was lost.</p>}
       {status.restoring ? (
         <p className="row-gap">
           <Spinner label="Restoring your sign-in" /> Checking your saved sign-in. Your computer may ask for keychain access.
@@ -51,7 +51,7 @@ function SignIn({ status, toasts }: { status: Status; toasts: ToastApi }) {
               {busy ? "Finish in your browser" : "Sign in with Google"}
             </Primary>
           ) : (
-            <p className="notice edge">This build has no Google sign-in set up yet. See docs/SETUP.md, or try the demo.</p>
+            <p className="notice">This build has no Google sign-in set up yet. See docs/SETUP.md, or try the demo.</p>
           )}
           <button className="btn" onClick={() => api.startDemo().catch((e) => toasts.error(errorText(e)))}>
             Try the demo
@@ -96,7 +96,7 @@ function PickFolder({ toasts }: { toasts: ToastApi }) {
   return (
     <>
       <p className="first__lede">Pick the shared drive, or a folder inside it. Flash Freeze only reads and writes there, and makes one folder per year.</p>
-      {error && <p className="notice edge">{error}</p>}
+      {error && <p className="notice">{error}</p>}
       <nav className="crumbs" aria-label="Folder path">
         <button className="link" onClick={() => setTrail([])}>
           Drive
