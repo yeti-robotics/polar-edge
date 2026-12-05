@@ -1,0 +1,118 @@
+# Publishes a Flash Freeze release: signed installers for Windows x64, Apple
+# Silicon Macs, and Intel Macs, plus the latest.json the in-app updater reads.
+#
+#   1. Bump the version in src-tauri/tauri.conf.json, src-tauri/Cargo.toml and package.json.
+#   2. git tag v<version> && git push origin v<version>
+#
+# Repo secrets (see docs/SETUP.md): TAURI_SIGNING_PRIVATE_KEY and
+# TAURI_SIGNING_PRIVATE_KEY_PASSWORD (the updater key; its public half is in
+# tauri.conf.json), and optionally FLASHFREEZE_GOOGLE_CLIENT_ID / _SECRET.
+#
+# Each platform uploads to one draft release. latest.json is written once, by
+# the publish job, after every platform succeeded, so it never points at a
+# release that is missing one (parallel jobs merging latest.json can race).
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - os: windows-latest
+            config: '{"bundle":{"createUpdaterArtifacts":true}}'
+          - os: macos-latest # Apple Silicon (aarch64)
+            config: '{"bundle":{"createUpdaterArtifacts":true,"macOS":{"signingIdentity":"-"}}}'
+          - os: macos-15-intel # Intel (x86_64), native build
+            config: '{"bundle":{"createUpdaterArtifacts":true,"macOS":{"signingIdentity":"-"}}}'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the tag matches the app version
+        shell: bash
+        run: |
+          v=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          p=$(node -p "require('./package.json').version")
+          c=$(grep -m1 '^version' src-tauri/Cargo.toml | cut -d'"' -f2)
+          [ "$GITHUB_REF_NAME" = "v$v" ] || { echo "Tag $GITHUB_REF_NAME doesn't match tauri.conf.json version $v"; exit 1; }
+          [ "$v" = "$p" ] && [ "$v" = "$c" ] || { echo "Versions differ: tauri.conf.json $v, package.json $p, Cargo.toml $c"; exit 1; }
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+          key: release-${{ matrix.os }}
+
+      - name: Install JS dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Rust tests
+        run: cargo test --manifest-path src-tauri/Cargo.toml
+
+      - name: Write build config
+        shell: bash
+        env:
+          CI_CONFIG: ${{ matrix.config }}
+        run: echo "$CI_CONFIG" > "$RUNNER_TEMP/release.conf.json"
+
+      - name: Build, sign, and upload to a draft release
+        uses: tauri-apps/tauri-action@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          FLASHFREEZE_GOOGLE_CLIENT_ID: ${{ secrets.FLASHFREEZE_GOOGLE_CLIENT_ID }}
+          FLASHFREEZE_GOOGLE_CLIENT_SECRET: ${{ secrets.FLASHFREEZE_GOOGLE_CLIENT_SECRET }}
+        with:
+          tagName: ${{ github.ref_name }}
+          releaseName: Flash Freeze ${{ github.ref_name }}
+          releaseBody: "Download the installer for your computer below. Already installed? Flash Freeze offers the update in the app."
+          releaseDraft: true
+          uploadUpdaterJson: false
+          args: --config ${{ runner.temp }}/release.conf.json
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Write latest.json from the signed assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          node scripts/latest-json.mjs "$GITHUB_REF_NAME" "$GITHUB_REPOSITORY" > latest.json
+          cat latest.json
+          gh release upload "$GITHUB_REF_NAME" latest.json --clobber --repo "$GITHUB_REPOSITORY"
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft=false --latest
