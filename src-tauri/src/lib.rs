@@ -6,6 +6,9 @@ pub mod drive;
 pub mod error;
 pub mod index;
 pub mod logmeta;
+pub mod queue;
+pub mod robot;
+pub mod sources;
 pub mod sync;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]

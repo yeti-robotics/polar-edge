@@ -135,6 +135,22 @@ pub(crate) mod tests {
         }
     }
 
+    /// A library on the app's `Backend` type, as the queue runner needs.
+    pub(crate) fn app_library(drive: FakeDrive, dir: &std::path::Path) -> std::sync::Arc<Library<crate::drive::Backend>> {
+        let l = library(drive.clone(), dir);
+        std::sync::Arc::new(Library {
+            drive: crate::drive::Backend::Fake(drive),
+            index: l.index,
+            root_id: l.root_id,
+            root_name: l.root_name,
+            scope: None,
+            data_dir: l.data_dir,
+            staging: l.staging,
+            cache: l.cache,
+            me: l.me,
+        })
+    }
+
     #[tokio::test]
     async fn tag_edits_on_one_pc_show_on_another() {
         let dir = tempfile::tempdir().unwrap();
