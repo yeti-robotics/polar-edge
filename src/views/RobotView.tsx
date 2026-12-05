@@ -1,35 +1,47 @@
 import { useCallback, useEffect, useState } from "react";
 import { Cable, Download, RefreshCw, TriangleAlert, Usb, Wifi } from "lucide-react";
 import { api, Controller, errorText, on, Profile, PullProgress, RobotLog, RobotStatus } from "../api";
+import { Mascot } from "../components/Brand";
 import { PageHeader } from "../components/PageHeader";
+import { Primary } from "../components/Primary";
 import { Spinner } from "../components/Spinner";
+import { Swatch } from "../components/Swatch";
 import type { ToastApi } from "../components/Toasts";
 import { bytes, controllerLabel, plural } from "../format";
 
-const chip: Record<RobotLog["status"], { label: string; cls: string }> = {
-  new: { label: "New", cls: "chip--new" },
-  pulled: { label: "Already pulled", cls: "" },
-  in_drive: { label: "In Drive", cls: "chip--strong" },
-  writing: { label: "Still being written", cls: "chip--outline" },
-  temp: { label: "Temporary file", cls: "chip--outline" },
+const stateLabel: Record<RobotLog["status"], string> = {
+  new: "New",
+  pulled: "Already pulled",
+  in_drive: "In Drive",
+  writing: "Still being written",
+  temp: "Temporary file",
 };
 
-function CableHelp({ controller }: { controller: Controller }) {
+function Cables({ controller }: { controller: Controller }) {
   const sc = controller === "systemcore";
   return (
-    <ul className="cable-help">
-      <li>
-        <Cable size={16} aria-hidden="true" /> Ethernet from this laptop to the robot.
-      </li>
-      <li>
-        <Usb size={16} aria-hidden="true" /> {sc ? "USB-C from this laptop to the Systemcore." : "USB-B from this laptop to the roboRIO."}
-      </li>
+    <div className="cables">
+      <div className="cable edge">
+        <strong>
+          <Cable size={16} aria-hidden="true" /> Ethernet
+        </strong>
+        <span>From this laptop to the {sc ? "Systemcore" : "radio or roboRIO"}. Works in the pits.</span>
+      </div>
+      <div className="cable edge">
+        <strong>
+          <Usb size={16} aria-hidden="true" /> USB
+        </strong>
+        <span>{sc ? "USB-C from this laptop to the Systemcore." : "USB-B from this laptop to the roboRIO."}</span>
+      </div>
       {sc && (
-        <li>
-          <Wifi size={16} aria-hidden="true" /> In the shop, join the Systemcore's own Wi-Fi.
-        </li>
+        <div className="cable edge">
+          <strong>
+            <Wifi size={16} aria-hidden="true" /> Its own Wi-Fi
+          </strong>
+          <span>In the shop, join the Systemcore's access point.</span>
+        </div>
       )}
-    </ul>
+    </div>
   );
 }
 
@@ -94,6 +106,7 @@ export function RobotView({ status, toasts }: { status: RobotStatus; toasts: Toa
   const newCount = files.filter((f) => f.status === "new").length;
   const found = status.state === "found";
   const pickCount = chosen.size;
+  const fraction = progress ? (progress.index + (progress.size ? progress.bytes / progress.size : 0)) / Math.max(1, progress.total) : 0;
 
   return (
     <div className="page">
@@ -111,89 +124,79 @@ export function RobotView({ status, toasts }: { status: RobotStatus; toasts: Toa
         }
       />
       <div className="page__body robot">
-        <section className="card connect" aria-live="polite">
-          {found ? (
-            <>
-              <div className="connect__head">
-                <span className="dot dot--on" aria-hidden="true" />
-                <h2 className="connect__title">
-                  {ctl} found{status.newCount ? `. ${plural(status.newCount, "new log")} on the robot.` : ". Nothing new."}
-                </h2>
-              </div>
-              {status.newCount ? <p className="muted">Pull them? They copy here first, then upload while the next one copies.</p> : <p className="muted">Every log on the robot is already pulled or in Drive.</p>}
-              <div className="btn-row">
-                <button className="btn btn--primary" disabled={status.pulling || pickCount === 0} onClick={pull}>
-                  <Download size={16} aria-hidden="true" />
-                  {status.pulling ? "Pulling" : pickCount && pickCount !== newCount ? `Pull ${pickCount} selected` : "Pull new logs"}
-                </button>
-                <button className="btn" disabled={scanning || status.pulling} onClick={() => refreshList(true)}>
-                  {scanning ? <Spinner label="Checking the robot" /> : <RefreshCw size={16} aria-hidden="true" />} Check again
-                </button>
-              </div>
-              {progress && (
-                <div className="pull-progress">
-                  <div className="pull-progress__label">
-                    <span className="mono">{progress.name}</span>
-                    <span className="num faint">
-                      {progress.index + 1} of {progress.total}, {bytes(progress.bytes)} of {bytes(progress.size)}
-                    </span>
-                  </div>
-                  <div className="progress">
-                    <div className="progress__fill" style={{ transform: `scaleX(${progress.size ? progress.bytes / progress.size : 0})` }} />
-                  </div>
-                </div>
-              )}
-            </>
-          ) : status.state === "searching" ? (
-            <div className="connect__head">
-              <Spinner label="Looking for the robot" />
-              <h2 className="connect__title">Looking for the {ctl}.</h2>
+        {found ? (
+          <section className="card connect" aria-live="polite">
+            <div className="connect__text">
+              <span className="connect__eyebrow">
+                <span className="dot dot--on" aria-hidden="true" /> <span className="mono">{status.address}</span>
+              </span>
+              <h2 className="poster">
+                {ctl} found
+                <span className="poster__accent">{status.newCount ? plural(status.newCount, "new log") : "Nothing new"}</span>
+              </h2>
+              <p>{status.newCount ? "Pull them? Each one copies here, then uploads while the next one copies." : "Every log on the robot is already pulled or in Drive."}</p>
             </div>
-          ) : (
-            <>
-              <div className="connect__head">
-                <TriangleAlert size={18} aria-hidden="true" />
-                <h2 className="connect__title">Can't reach the {ctl}.</h2>
+            <div className="connect__actions">
+              <Primary disabled={status.pulling || pickCount === 0} onClick={pull} icon={<Download size={18} strokeWidth={2.25} />}>
+                {status.pulling ? "Pulling" : pickCount && pickCount !== newCount ? `Pull ${pickCount} selected` : "Pull new logs"}
+              </Primary>
+              <button className="btn btn--quiet btn--small" disabled={scanning || status.pulling} onClick={() => refreshList(true)}>
+                {scanning ? <Spinner label="Checking the robot" /> : <RefreshCw size={14} aria-hidden="true" />} Check again
+              </button>
+            </div>
+            {progress && (
+              <div className="pull-progress">
+                <div className="pull-progress__label">
+                  <span className="mono">{progress.name}</span>
+                  <span className="num faint">
+                    {progress.index + 1} of {progress.total}, {bytes(progress.bytes)} of {bytes(progress.size)}
+                  </span>
+                </div>
+                <Swatch value={fraction} label="Pull progress" />
               </div>
-              <p>On the field? The radio blocks this. Plug in over ethernet or USB in the pits.</p>
-              <CableHelp controller={status.controller} />
-              {status.message && status.message.includes("refused") && <p className="notice">{status.message}</p>}
-              <p className="faint">
-                Flash Freeze checks every few seconds. Wrong robot? Flip the switch above to {status.controller === "roborio" ? "Systemcore" : "roboRIO"}.
+            )}
+          </section>
+        ) : status.state === "searching" ? (
+          <section className="card connect" aria-live="polite">
+            <div className="connect__text">
+              <span className="connect__eyebrow">
+                <Spinner label="Looking for the robot" /> Checking every few seconds
+              </span>
+              <h2 className="poster">
+                Looking for the <span className="poster__accent">{ctl}</span>
+              </h2>
+            </div>
+          </section>
+        ) : (
+          <>
+            <div className="empty" aria-live="polite">
+              <Mascot />
+              <div className="empty__body">
+                <h2 className="poster">
+                  Can't reach <span className="poster__accent">the {ctl}</span>
+                </h2>
+                <p>On the field? The radio blocks this. Plug in over ethernet or USB in the pits.</p>
+                <p className="faint">Wrong robot? Flip the switch above to {status.controller === "roborio" ? "Systemcore" : "roboRIO"}.</p>
+              </div>
+            </div>
+            {status.message && status.message.includes("refused") && (
+              <p className="notice edge">
+                <TriangleAlert size={16} aria-hidden="true" /> {status.message}
               </p>
-            </>
-          )}
-        </section>
-
-        {profile && (
-          <details className="profile">
-            <summary>
-              {ctl} connection: user <span className="mono">{profile.username}</span>, {plural(profile.logDirs.length, "log folder")}
-            </summary>
-            <dl className="facts">
-              <dt>Addresses tried</dt>
-              <dd className="mono">{profile.addresses.join("  ")}</dd>
-              <dt>Log folders</dt>
-              <dd className="mono">{profile.logDirs.join("  ")}</dd>
-              <dt>Login</dt>
-              <dd>
-                <span className="mono">{profile.username}</span> {profile.password ? "with a password" : "with no password"}
-              </dd>
-            </dl>
-            <p className="faint">Change these in Settings.</p>
-          </details>
+            )}
+            <Cables controller={status.controller} />
+          </>
         )}
 
-        {error && found && <p className="notice">{error}</p>}
+        {error && found && <p className="notice edge">{error}</p>}
 
         {files.length > 0 && (
-          <section aria-label="Logs on the robot">
+          <section aria-label="Logs on the robot" className="settings__section">
             <h2 className="section-title">
               On the robot <span className="faint num">{files.length}</span>
             </h2>
-            <ul className="robot-files">
+            <ul className="list-card">
               {files.map((f) => {
-                const c = chip[f.status];
                 const pickable = f.status === "new";
                 return (
                   <li key={f.path} className="robot-file">
@@ -216,7 +219,7 @@ export function RobotView({ status, toasts }: { status: RobotStatus; toasts: Toa
                     </span>
                     <span className="robot-file__dir mono faint">{f.dir}</span>
                     <span className="num robot-file__size">{bytes(f.size)}</span>
-                    <span className={`chip ${c.cls}`}>{c.label}</span>
+                    <span className={`state state--${f.status === "new" ? "new" : "other"}`}>{stateLabel[f.status]}</span>
                   </li>
                 );
               })}
@@ -224,6 +227,27 @@ export function RobotView({ status, toasts }: { status: RobotStatus; toasts: Toa
           </section>
         )}
         {found && files.length === 0 && !scanning && <p className="muted">No .wpilog files in the {ctl}'s log folders.</p>}
+
+        {profile && (
+          <details className="profile">
+            <summary>
+              {ctl} connection: user <span className="mono">{profile.username}</span>, {plural(profile.logDirs.length, "log folder")}
+            </summary>
+            <dl className="facts">
+              <dt>Addresses</dt>
+              <dd className="mono">{profile.addresses.join("  ")}</dd>
+              <dt>Log folders</dt>
+              <dd className="mono">{profile.logDirs.join("  ")}</dd>
+              <dt>Login</dt>
+              <dd>
+                <span className="mono">{profile.username}</span> {profile.password ? "with a password" : "with no password"}
+              </dd>
+            </dl>
+            <p className="faint" style={{ margin: "12px 0 0" }}>
+              Change these in Settings.
+            </p>
+          </details>
+        )}
       </div>
     </div>
   );

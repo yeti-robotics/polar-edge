@@ -163,11 +163,11 @@ export default function App() {
   const queueCount = status.queue.active + status.queue.waiting + status.queue.failed;
   return (
     <div className="shell">
-      <Rail view={view} onView={setView} queueCount={queueCount} robotNew={status.robot.newCount ?? 0} demo={status.demo} />
+      <Rail view={view} onView={setView} queueCount={queueCount} robotNew={status.robot.newCount ?? 0} demo={status.demo} version={status.version} who={status.accountName ?? status.account} />
       <StatusBar status={status} uploadRate={uploadRate} onView={setView} />
       <main className="main">
         {updater.version && view !== "settings" && (
-          <div className="banner">
+          <div className="banner edge">
             <Download size={16} aria-hidden="true" /> Flash Freeze {updater.version} is ready.
             <button className="link" onClick={() => setView("settings")}>
               Install it from Settings

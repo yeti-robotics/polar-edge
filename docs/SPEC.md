@@ -281,6 +281,8 @@ Status note: Taran tested the Permafrost Google Drive integration against real D
 
 Source: the 3506 YETI Robotics Branding Guidelines in Figma. This section is pinned: where it conflicts with a designer's taste, it wins.
 
+> Update 2026-12-04: Taran chose a full redesign in the Guidebook direction (white pages, black lines, the guide's header, rounded cards, the seven-step swatch as the progress signature). `DESIGN.md` at the repo root now holds the visual rules and wins where it differs from 12.1 to 12.6 (no chamfer, neutral surfaces, theme follows the OS). The voice in 12.7 is unchanged.
+
 ### 12.1 Concept: a frozen frame
 
 Flash Freeze is a pit tool. It should feel cold, crisp, and fast, like a logged moment held in ice. Dense and calm, so it is readable under bad lighting in the pits.

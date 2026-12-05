@@ -1,4 +1,4 @@
-/* Base: type, controls, chips, the header motif, and the freeze. */
+/* Base: type, the guide header, buttons, cards, controls, and the swatch strip. */
 
 *,
 *::before,
@@ -14,11 +14,11 @@ body,
 }
 
 body {
-  background: var(--bg);
-  color: var(--text);
+  background: var(--paper);
+  color: var(--ink);
   font-family: var(--font-sans);
   font-size: var(--text-base);
-  font-weight: var(--weight-body);
+  font-weight: 500;
   line-height: 1.45;
   -webkit-font-smoothing: antialiased;
   overflow: hidden;
@@ -44,23 +44,19 @@ textarea,
 
 .mono {
   font-family: var(--font-mono);
-  font-size: 0.92em;
+  font-size: 0.93em;
   letter-spacing: -0.01em;
 }
-
 .num {
   font-family: var(--font-num);
   font-variant-numeric: tabular-nums;
 }
-
 .muted {
-  color: var(--text-muted);
+  color: var(--ink-2);
 }
-
 .faint {
-  color: var(--text-faint);
+  color: var(--ink-3);
 }
-
 .sr-only {
   position: absolute;
   width: 1px;
@@ -72,16 +68,16 @@ textarea,
 
 a,
 .link {
-  color: var(--link);
+  color: var(--accent-ink);
+  font-weight: 600;
   text-decoration: underline;
-  text-underline-offset: 2px;
+  text-underline-offset: 3px;
   cursor: pointer;
   background: none;
   border: 0;
   padding: 0;
 }
 
-/* Focus ring: designed, never the browser default. YETI Blue on dark, Cerulean on light. */
 :focus {
   outline: none;
 }
@@ -90,37 +86,38 @@ a,
   outline-offset: 2px;
 }
 
-/* ---- Header motif from the guidelines: left accent bar, title, full-width rule ---- */
+/* ---- The guide header: YETI Blue bar, caps title, rounded rule ---- */
 .page-head {
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   gap: var(--s-4);
-  padding: var(--s-5) var(--s-6) 0;
+  padding: var(--s-6) var(--s-8) 0;
+  min-height: 72px;
 }
 .page-head__title {
   display: flex;
   align-items: center;
   gap: var(--s-3);
   margin: 0;
-  font-size: var(--text-xl);
-  font-weight: var(--weight-head);
+  font-size: var(--text-title);
+  font-weight: 800;
   letter-spacing: -0.01em;
   line-height: 1;
   text-transform: uppercase;
-  color: var(--heading);
 }
 .page-head__title::before {
   content: "";
-  width: 4px;
-  height: 1.05em;
-  border-radius: var(--r-1);
-  background: var(--rule);
+  width: var(--edge);
+  height: 1em;
+  border-radius: var(--r-pill);
+  background: var(--accent);
 }
 .page-head__meta {
   font-family: var(--font-num);
-  font-size: var(--text-sm);
-  color: var(--text-muted);
-  padding-bottom: 2px;
+  font-size: var(--text-base);
+  font-weight: 500;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
 }
 .page-head__actions {
   margin-left: auto;
@@ -129,17 +126,37 @@ a,
   align-items: center;
 }
 .page-rule {
-  height: 4px;
-  margin: var(--s-3) var(--s-6) 0;
+  height: var(--edge);
+  margin: var(--s-4) var(--s-8) 0;
   border-radius: var(--r-pill);
-  background: var(--rule);
+  background: var(--accent);
 }
 
 .section-title {
-  margin: 0 0 var(--s-3);
+  margin: 0;
   font-size: var(--text-md);
-  font-weight: var(--weight-head);
-  color: var(--heading);
+  font-weight: 700;
+  line-height: 1.25;
+}
+.label,
+.field__label {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
+/* Poster headline: two-tone caps, like BRANDING / OVERVIEW on the title page. */
+.poster {
+  margin: 0;
+  font-size: var(--text-poster);
+  font-weight: 800;
+  line-height: 0.98;
+  letter-spacing: -0.015em;
+  text-transform: uppercase;
+}
+.poster__accent {
+  display: block;
+  color: var(--accent-ink);
 }
 
 /* ---- Buttons ---- */
@@ -148,77 +165,98 @@ a,
   align-items: center;
   justify-content: center;
   gap: var(--s-2);
-  height: 32px;
-  padding: 0 var(--s-3);
-  border: 1px solid var(--border);
-  border-radius: var(--r-2);
-  background: var(--surface-raised);
-  color: var(--text);
-  font-weight: var(--weight-label);
+  height: 36px;
+  padding: 0 var(--s-4);
+  border: var(--stroke-strong) solid var(--ink);
+  border-radius: var(--r-control);
+  background: var(--card);
+  color: var(--ink);
   font-size: var(--text-base);
+  font-weight: 700;
   white-space: nowrap;
+  text-decoration: none;
   cursor: pointer;
   transition:
-    transform var(--t-fast) var(--ease-out),
-    opacity var(--t-fast) var(--ease-out);
+    background-color var(--t-fast) var(--ease),
+    transform var(--t-fast) var(--ease);
 }
 .btn svg {
   flex: none;
 }
 .btn:hover:not(:disabled) {
-  border-color: var(--control-border);
+  background: var(--card-sunk);
 }
 .btn:active:not(:disabled) {
-  transform: translateY(1px);
+  transform: scale(0.98);
 }
 .btn:disabled {
-  opacity: 0.45;
+  opacity: 0.4;
   cursor: not-allowed;
 }
-.btn--ghost {
+.btn--quiet {
+  border-color: transparent;
   background: transparent;
-  border-color: transparent;
 }
-.btn--ghost:hover:not(:disabled) {
-  background: var(--surface-raised);
-  border-color: transparent;
+.btn--quiet:hover:not(:disabled) {
+  background: var(--card-sunk);
 }
 .btn--small {
-  height: 26px;
-  padding: 0 var(--s-2);
-  font-size: var(--text-sm);
+  height: 30px;
+  padding: 0 var(--s-3);
+  font-size: var(--text-row);
+  border-radius: 8px;
 }
 .btn--icon {
-  width: 32px;
+  width: 36px;
   padding: 0;
 }
 .btn--icon.btn--small {
-  width: 26px;
+  width: 30px;
 }
 
-/* Primary: YETI Blue with the chamfered corner, like an ice facet. */
+/* Primary: YETI Blue with the guide's arrow box. */
 .btn--primary {
-  height: 36px;
-  padding: 0 var(--s-5) 0 var(--s-4);
-  border: 0;
-  border-radius: 0;
+  height: 44px;
+  padding: 0 4px 0 var(--s-5);
+  gap: var(--s-4);
   background: var(--accent);
   color: var(--on-accent);
-  clip-path: polygon(0 0, calc(100% - var(--chamfer)) 0, 100% var(--chamfer), 100% 100%, 0 100%);
+  border-color: var(--black);
+  font-size: 15px;
 }
 .btn--primary:hover:not(:disabled) {
-  background: var(--accent-hover);
+  background: var(--b7);
 }
-.btn--primary:focus-visible {
-  outline: none;
-  box-shadow:
-    inset 0 0 0 2px var(--on-accent),
-    inset 0 0 0 4px var(--accent);
+.btn__arrow {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: var(--stroke-strong) solid var(--black);
+  border-radius: 8px;
+  background: var(--white);
+  color: var(--black);
+  transition: transform var(--t-fast) var(--ease);
 }
-.btn--danger-confirm {
-  background: var(--ff-white);
-  color: var(--ff-prussian);
-  border-color: var(--ff-white);
+.btn--primary:hover:not(:disabled) .btn__arrow {
+  transform: translateX(2px);
+}
+.btn--primary.btn--small {
+  height: 36px;
+  padding-left: var(--s-4);
+  font-size: var(--text-base);
+}
+.btn--primary.btn--small .btn__arrow {
+  width: 28px;
+  height: 28px;
+}
+.btn--danger {
+  background: var(--ink);
+  color: var(--card);
+  border-color: var(--ink);
+}
+.btn--danger:hover:not(:disabled) {
+  background: var(--ink-2);
 }
 
 .btn-row {
@@ -228,61 +266,73 @@ a,
   align-items: center;
 }
 
-/* ---- Cards ---- */
+/* ---- Cards: the guide's thin black line, rounded ---- */
 .card {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  padding: var(--s-5);
-  clip-path: polygon(0 0, calc(100% - var(--chamfer-card)) 0, 100% var(--chamfer-card), 100% 100%, 0 100%);
+  position: relative;
+  background: var(--card);
+  border: var(--stroke) solid var(--line);
+  border-radius: var(--r-card);
+  padding: var(--s-6);
 }
-.card--flat {
-  clip-path: none;
-  border-radius: var(--r-2);
+.edge {
+  position: relative;
+  overflow: hidden;
+}
+.edge::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: var(--edge);
+  background: var(--edge-color, var(--accent));
 }
 
 /* ---- Inputs ---- */
 .field {
   display: grid;
-  gap: var(--s-1);
-}
-.field__label {
-  font-size: var(--text-sm);
-  font-weight: var(--weight-label);
-  color: var(--text-muted);
+  gap: 6px;
 }
 .field__hint {
   font-size: var(--text-sm);
-  color: var(--text-faint);
+  color: var(--ink-3);
 }
 .input,
 .select,
 .textarea {
   width: 100%;
-  min-height: 32px;
-  padding: 0 var(--s-2);
-  border: 1px solid var(--control-border);
-  border-radius: var(--r-2);
-  background: var(--bg);
-  color: var(--text);
+  min-height: 36px;
+  padding: 0 var(--s-3);
+  border: var(--stroke) solid var(--control);
+  border-radius: var(--r-control);
+  background: var(--card);
+  color: var(--ink);
   font-size: var(--text-base);
+  transition: border-color var(--t-fast) var(--ease);
 }
 .textarea {
-  padding: var(--s-2);
-  min-height: 84px;
+  padding: var(--s-2) var(--s-3);
+  min-height: 92px;
   resize: vertical;
   line-height: 1.45;
 }
 .select {
   cursor: pointer;
 }
+.input:hover,
+.select:hover,
+.textarea:hover {
+  border-color: var(--ink);
+}
 .input::placeholder,
 .textarea::placeholder {
-  color: var(--text-faint);
+  color: var(--ink-3);
 }
 .input:focus-visible,
 .select:focus-visible,
 .textarea:focus-visible {
   outline-offset: 0;
+  border-color: var(--focus);
 }
 .input:disabled,
 .select:disabled,
@@ -292,52 +342,58 @@ a,
 .check {
   display: flex;
   align-items: flex-start;
-  gap: var(--s-2);
+  gap: var(--s-3);
   cursor: pointer;
 }
 .check input {
-  margin: 3px 0 0;
-  width: 16px;
-  height: 16px;
-  accent-color: var(--ff-cyan);
+  margin: 2px 0 0;
+  width: 18px;
+  height: 18px;
+  accent-color: var(--b4);
   flex: none;
 }
 
-/* Segmented toggle (control system) */
+/* Segmented control: an outlined pill; the chosen side is solid ink. */
 .segmented {
   display: inline-flex;
-  border: 1px solid var(--control-border);
-  border-radius: var(--r-2);
-  padding: 2px;
-  background: var(--bg);
+  padding: 3px;
+  border: var(--stroke-strong) solid var(--ink);
+  border-radius: var(--r-pill);
+  background: var(--card);
 }
 .segmented button {
   height: 32px;
   min-width: 112px;
   padding: 0 var(--s-4);
   border: 0;
-  border-radius: var(--r-1);
+  border-radius: var(--r-pill);
   background: transparent;
-  color: var(--text-muted);
-  font-weight: var(--weight-label);
+  color: var(--ink-2);
+  font-weight: 700;
   cursor: pointer;
+  transition:
+    background-color var(--t-fast) var(--ease),
+    color var(--t-fast) var(--ease);
+}
+.segmented button:hover {
+  color: var(--ink);
 }
 .segmented button[aria-checked="true"] {
-  background: var(--chip-strong-bg);
-  color: var(--chip-strong-text);
+  background: var(--ink);
+  color: var(--card);
 }
 
-/* ---- Chips ---- */
-.chip {
+/* ---- Tags and quiet status text ---- */
+.tag {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   height: 22px;
   padding: 0 var(--s-2);
-  border-radius: var(--r-2);
-  background: var(--chip-bg);
-  color: var(--chip-text);
-  font-family: var(--font-num);
+  border: var(--stroke) solid var(--hairline);
+  border-radius: var(--r-tag);
+  background: var(--card-sunk);
+  color: var(--ink-2);
   font-size: var(--text-sm);
   font-weight: 600;
   white-space: nowrap;
@@ -345,84 +401,96 @@ a,
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.chip--strong {
-  background: var(--chip-strong-bg);
-  color: var(--chip-strong-text);
+.kind {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  font-size: var(--text-row);
+  font-weight: 600;
+  white-space: nowrap;
 }
-.chip--outline {
-  background: transparent;
-  box-shadow: inset 0 0 0 1px var(--control-border);
-}
-.chip--new {
-  background: var(--accent);
-  color: var(--on-accent);
-}
-.chip svg {
+.kind::before {
+  content: "";
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
   flex: none;
 }
+.kind--match::before {
+  background: var(--b1);
+}
+:root[data-theme="dark"] .kind--match::before {
+  background: var(--b6);
+}
+.kind--practice::before {
+  border: 2px solid var(--b4);
+}
+:root[data-theme="dark"] .kind--practice::before {
+  border-color: var(--b7);
+}
+.kind--unknown {
+  color: var(--ink-3);
+}
+.kind--unknown::before {
+  border: 1.5px dashed var(--ink-3);
+}
 
-/* ---- Progress and the freeze ---- */
-.progress {
+/* ---- The swatch strip (signature) and the freeze ---- */
+.swatch {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 3px;
+  height: 8px;
+}
+.swatch > i {
+  border-radius: 3px;
+  background: var(--track);
+  transform-origin: left center;
+}
+.swatch > i.on:nth-child(1) { background: var(--b1); }
+.swatch > i.on:nth-child(2) { background: var(--b2); }
+.swatch > i.on:nth-child(3) { background: var(--b3); }
+.swatch > i.on:nth-child(4) { background: var(--b4); }
+.swatch > i.on:nth-child(5) { background: var(--b5); }
+.swatch > i.on:nth-child(6) { background: var(--b6); }
+.swatch > i.on:nth-child(7) { background: var(--b7); }
+/* A partly filled segment shows its share with a clip, not a width change. */
+.swatch > i.part {
+  background: var(--track);
   position: relative;
-  height: 6px;
-  border-radius: var(--r-pill);
-  background: var(--progress-track);
   overflow: hidden;
 }
-.progress__fill {
+.swatch > i.part::after {
+  content: "";
   position: absolute;
   inset: 0;
-  background: var(--progress);
-  transform-origin: left center;
-  transition: transform var(--t-med) var(--ease-out);
+  background: var(--part);
+  clip-path: inset(0 calc(100% - var(--p, 0%)) 0 0);
+  transition: clip-path var(--t-enter) var(--ease);
 }
-/* The one flashy motion: a verified upload crystallizes left to right. */
-.progress__freeze {
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(90deg, var(--ff-cyan), var(--freeze) 40%, var(--ff-white) 50%, var(--freeze) 60%);
-  clip-path: inset(0 100% 0 0);
+/* The freeze: each segment snaps on in order, deepest to lightest. */
+.is-freezing .swatch > i {
+  animation: freeze-step var(--t-enter) var(--ease) both;
 }
-.is-freezing .progress__freeze {
-  animation: freeze-wipe var(--t-slow) var(--ease-freeze) forwards;
-}
-.is-frozen .progress__freeze {
-  clip-path: inset(0 0 0 0);
-  background: var(--freeze);
-}
-@keyframes freeze-wipe {
+.is-freezing .swatch > i:nth-child(1) { animation-delay: calc(var(--t-step) * 0); }
+.is-freezing .swatch > i:nth-child(2) { animation-delay: calc(var(--t-step) * 1); }
+.is-freezing .swatch > i:nth-child(3) { animation-delay: calc(var(--t-step) * 2); }
+.is-freezing .swatch > i:nth-child(4) { animation-delay: calc(var(--t-step) * 3); }
+.is-freezing .swatch > i:nth-child(5) { animation-delay: calc(var(--t-step) * 4); }
+.is-freezing .swatch > i:nth-child(6) { animation-delay: calc(var(--t-step) * 5); }
+.is-freezing .swatch > i:nth-child(7) { animation-delay: calc(var(--t-step) * 6); }
+@keyframes freeze-step {
   from {
-    clip-path: inset(0 100% 0 0);
-  }
-  to {
-    clip-path: inset(0 0 0 0);
-  }
-}
-.freeze-glint {
-  opacity: 0;
-}
-.is-frozen .freeze-glint {
-  opacity: 1;
-}
-.is-freezing .freeze-glint {
-  animation: glint var(--t-slow) var(--ease-out) var(--t-fast) forwards;
-}
-@keyframes glint {
-  from {
-    opacity: 0;
-    transform: scale(0.6) rotate(-30deg);
-  }
-  to {
-    opacity: 1;
-    transform: none;
+    transform: scaleX(0.2);
+    opacity: 0.2;
   }
 }
 
-/* Spinner and skeleton for real network waits only */
+/* Spinner for real network waits only */
 .spinner {
   display: inline-block;
-  border: 2px solid var(--progress-track);
-  border-top-color: var(--progress);
+  border: 2px solid var(--track);
+  border-top-color: var(--ink);
   border-radius: 50%;
   animation: spin 800ms linear infinite;
   flex: none;
@@ -438,17 +506,12 @@ a,
   *::before,
   *::after {
     animation-duration: 1ms !important;
+    animation-delay: 0ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 1ms !important;
   }
-  .is-freezing .progress__freeze {
-    animation: none;
-    clip-path: inset(0 0 0 0);
-    background: var(--freeze);
-  }
   .spinner {
     animation: none;
-    border-top-color: var(--progress-track);
-    border-right-color: var(--progress);
+    border-right-color: var(--ink);
   }
 }

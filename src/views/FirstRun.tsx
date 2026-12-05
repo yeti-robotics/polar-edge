@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
 import { ChevronRight, HardDrive, LogIn, Users } from "lucide-react";
 import { api, BrowseFolder, Controller, errorText, Location, Status } from "../api";
-import { Mark, YetiLogoSlot } from "../components/Brand";
+import { Logo } from "../components/Brand";
+import { Primary } from "../components/Primary";
+import { Swatch } from "../components/Swatch";
 import { Spinner } from "../components/Spinner";
 import type { ToastApi } from "../components/Toasts";
 import { controllerLabel } from "../format";
@@ -10,14 +12,15 @@ const steps = ["Sign in", "Pick the logs folder", "Pick the robot"];
 
 function Steps({ at }: { at: number }) {
   return (
-    <ol className="steps" aria-label="Setup steps">
-      {steps.map((s, i) => (
-        <li key={s} aria-current={i === at ? "step" : undefined} className={i < at ? "steps__done" : ""}>
-          <span className="steps__n num">{i + 1}</span>
-          {s}
-        </li>
-      ))}
-    </ol>
+    <div className="first__steps" aria-label={`Step ${at + 1} of 3: ${steps[at]}`}>
+      <div className="first__steps-label">
+        <span>{steps[at]}</span>
+        <span className="num faint">
+          {at + 1} of 3
+        </span>
+      </div>
+      <Swatch value={[2 / 7, 5 / 7, 1][at]} label="Setup progress" />
+    </div>
   );
 }
 
@@ -35,9 +38,8 @@ function SignIn({ status, toasts }: { status: Status; toasts: ToastApi }) {
   };
   return (
     <>
-      <h2 className="first__title">Robot logs, frozen in Drive.</h2>
-      <p className="muted">Pull logs off the robot, keep them in the team's shared drive, and open any of them in AdvantageScope in two clicks.</p>
-      {status.signInExpired && <p className="notice">Your Google sign-in expired. Sign in again; nothing in the queue was lost.</p>}
+      <p className="first__lede">Pull logs off the robot, keep them in the team's shared drive, and open any of them in AdvantageScope in two clicks.</p>
+      {status.signInExpired && <p className="notice edge">Your Google sign-in expired. Sign in again; nothing in the queue was lost.</p>}
       {status.restoring ? (
         <p className="row-gap">
           <Spinner label="Restoring your sign-in" /> Checking your saved sign-in. Your computer may ask for keychain access.
@@ -45,11 +47,11 @@ function SignIn({ status, toasts }: { status: Status; toasts: ToastApi }) {
       ) : (
         <div className="btn-row">
           {status.signInAvailable ? (
-            <button className="btn btn--primary" onClick={signIn} disabled={busy}>
-              <LogIn size={16} aria-hidden="true" /> {busy ? "Finish in your browser" : "Sign in with Google"}
-            </button>
+            <Primary onClick={signIn} disabled={busy} icon={<LogIn size={18} strokeWidth={2.25} />}>
+              {busy ? "Finish in your browser" : "Sign in with Google"}
+            </Primary>
           ) : (
-            <p className="notice">This build has no Google sign-in set up yet. See docs/SETUP.md, or try the demo.</p>
+            <p className="notice edge">This build has no Google sign-in set up yet. See docs/SETUP.md, or try the demo.</p>
           )}
           <button className="btn" onClick={() => api.startDemo().catch((e) => toasts.error(errorText(e)))}>
             Try the demo
@@ -93,9 +95,8 @@ function PickFolder({ toasts }: { toasts: ToastApi }) {
 
   return (
     <>
-      <h2 className="first__title">Where do the team's logs live?</h2>
-      <p className="muted">Pick the shared drive, or a folder inside it. Flash Freeze only reads and writes there, and makes one folder per year.</p>
-      {error && <p className="notice">{error}</p>}
+      <p className="first__lede">Pick the shared drive, or a folder inside it. Flash Freeze only reads and writes there, and makes one folder per year.</p>
+      {error && <p className="notice edge">{error}</p>}
       <nav className="crumbs" aria-label="Folder path">
         <button className="link" onClick={() => setTrail([])}>
           Drive
@@ -137,9 +138,9 @@ function PickFolder({ toasts }: { toasts: ToastApi }) {
         {here && folders?.length === 0 && <li className="picker__loading faint">No folders inside. You can use this one.</li>}
       </ul>
       <div className="btn-row">
-        <button className="btn btn--primary" disabled={!here || here.id === "__shared_with_me" || busy} onClick={() => here && choose(here.id)}>
+        <Primary disabled={!here || here.id === "__shared_with_me" || busy} onClick={() => here && choose(here.id)}>
           {busy ? "Opening" : here ? `Use ${here.name}` : "Pick a drive or folder"}
-        </button>
+        </Primary>
       </div>
       <label className="field">
         <span className="field__label">Or paste a folder link</span>
@@ -169,8 +170,7 @@ function PickRobot({ status, toasts }: { status: Status; toasts: ToastApi }) {
   const finish = () => api.finishFirstRun(team, controller).catch((e) => toasts.error(errorText(e)));
   return (
     <>
-      <h2 className="first__title">Which robot?</h2>
-      <p className="muted">roboRIO for 2026 and earlier robots, Systemcore for 2027. Logs live in different places on each, so this decides where Flash Freeze looks. Flip it any time on the Robot screen.</p>
+      <p className="first__lede">roboRIO for 2026 and earlier robots, Systemcore for 2027. Logs live in different places on each, so this decides where Flash Freeze looks. Flip it any time on the Robot screen.</p>
       <div className="settings__row">
         <label className="field">
           <span className="field__label">Team number</span>
@@ -203,40 +203,49 @@ function PickRobot({ status, toasts }: { status: Status; toasts: ToastApi }) {
         )}
       </p>
       <div className="btn-row">
-        <button className="btn btn--primary" disabled={!(team >= 1 && team <= 9999)} onClick={finish}>
+        <Primary disabled={!(team >= 1 && team <= 9999)} onClick={finish}>
           {r.state === "found" ? "Done" : "Done, check the robot later"}
-        </button>
+        </Primary>
       </div>
     </>
   );
 }
 
+const headlines: [string, string][] = [
+  ["Flash", "Freeze"],
+  ["Pick the", "logs folder"],
+  ["Which", "robot?"],
+];
+
 export function FirstRun({ status, toasts }: { status: Status; toasts: ToastApi }) {
   const at = !status.account ? 0 : !status.libraryOpen ? 1 : 2;
+  const [a, b] = headlines[at];
   return (
     <main className="first">
-      <div className="first__side">
+      <div className="first__circles" aria-hidden="true">
+        <i />
+        <i />
+        <i />
+        <i />
+      </div>
+      <div className="first__inner">
         <div className="first__brand">
-          <Mark size={32} />
-          <span className="rail__name">Flash Freeze</span>
+          <Logo />
+        </div>
+        <div>
+          <p className="first__eyebrow">FRC Team {status.teamNumber || 3506}</p>
+          <h1 className="poster" style={{ fontSize: 56 }}>
+            {a}
+            <span className="poster__accent">{b}</span>
+          </h1>
         </div>
         <Steps at={at} />
-        <YetiLogoSlot />
-      </div>
-      <section className="first__panel">
-        <div className="page-head first__head">
-          <h1 className="page-head__title">Setup</h1>
-          <span className="page-head__meta num">
-            Step {at + 1} of 3
-          </span>
-        </div>
-        <div className="page-rule" aria-hidden="true" />
         <div className="first__body">
           {at === 0 && <SignIn status={status} toasts={toasts} />}
           {at === 1 && <PickFolder toasts={toasts} />}
           {at === 2 && <PickRobot status={status} toasts={toasts} />}
         </div>
-      </section>
+      </div>
     </main>
   );
 }

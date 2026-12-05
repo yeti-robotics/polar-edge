@@ -41,7 +41,7 @@ export function StatusBar({ status, uploadRate, onView }: { status: Status; uplo
     <div className="status" role="status" aria-label="Connection status">
       <button className="status__item" onClick={() => onView("logs")} title={sync.lastError ?? undefined}>
         <span className={`dot ${drive.on ? (syncing ? "dot--busy" : "dot--on") : ""}`} aria-hidden="true" />
-        <DriveIcon size={14} aria-hidden="true" />
+        <DriveIcon size={15} aria-hidden="true" />
         <strong>{drive.strong}</strong>
         <span>{drive.text}</span>
       </button>
@@ -58,8 +58,6 @@ export function StatusBar({ status, uploadRate, onView }: { status: Status; uplo
         {queue.paused && busy ? <Pause size={14} aria-hidden="true" /> : <CloudUpload size={14} aria-hidden="true" />}
         <strong className="num">{upload}</strong>
       </button>
-      <span className="status__spacer" />
-      {status.accountName && <span className="status__item faint" style={{ cursor: "default" }}>{status.accountName}</span>}
     </div>
   );
 }

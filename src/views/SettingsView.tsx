@@ -3,6 +3,7 @@ import { FileText, FolderOpen, LogOut, RefreshCw } from "lucide-react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { api, AppConfig, Controller, errorText, Profile, ProfileOverride, Status } from "../api";
 import { PageHeader } from "../components/PageHeader";
+import { Primary } from "../components/Primary";
 import type { ToastApi } from "../components/Toasts";
 import { controllerLabel } from "../format";
 import type { UpdaterState } from "../updater";
@@ -104,13 +105,13 @@ export function SettingsView({ status, toasts, updater }: { status: Status; toas
         title="Settings"
         meta={<span className="num">Version {status.version}</span>}
         actions={
-          <button className="btn btn--primary" disabled={!dirty} onClick={save}>
+          <Primary small disabled={!dirty} onClick={save}>
             Save settings
-          </button>
+          </Primary>
         }
       />
       <div className="page__body settings">
-        <section className="settings__section">
+        <section className="card settings__section">
           <h2 className="section-title">Drive</h2>
           <p>
             Logs folder: <strong>{status.folderName ?? "None"}</strong>
@@ -124,7 +125,7 @@ export function SettingsView({ status, toasts, updater }: { status: Status; toas
           </div>
         </section>
 
-        <section className="settings__section">
+        <section className="card settings__section">
           <h2 className="section-title">Team and robot</h2>
           <div className="settings__row">
             <label className="field">
@@ -143,7 +144,7 @@ export function SettingsView({ status, toasts, updater }: { status: Status; toas
           <ProfileFields c="systemcore" value={cfg.systemcore} defaults={defaults.systemcore ?? null} onChange={(v) => set({ systemcore: v })} />
         </section>
 
-        <section className="settings__section">
+        <section className="card settings__section">
           <h2 className="section-title">Pulling</h2>
           <label className="check">
             <input type="checkbox" checked={cfg.autoPull} onChange={(e) => set({ autoPull: e.target.checked })} />
@@ -177,7 +178,7 @@ export function SettingsView({ status, toasts, updater }: { status: Status; toas
           )}
         </section>
 
-        <section className="settings__section">
+        <section className="card settings__section">
           <h2 className="section-title">Uploads</h2>
           <div className="settings__row">
             <label className="field">
@@ -192,7 +193,7 @@ export function SettingsView({ status, toasts, updater }: { status: Status; toas
           </div>
         </section>
 
-        <section className="settings__section">
+        <section className="card settings__section">
           <h2 className="section-title">Files</h2>
           {(
             [
@@ -214,7 +215,7 @@ export function SettingsView({ status, toasts, updater }: { status: Status; toas
           ))}
         </section>
 
-        <section className="settings__section">
+        <section className="card settings__section">
           <h2 className="section-title">Look</h2>
           <div className="segmented" role="radiogroup" aria-label="Theme">
             {(["system", "dark", "light"] as const).map((t) => (
@@ -225,11 +226,11 @@ export function SettingsView({ status, toasts, updater }: { status: Status; toas
           </div>
         </section>
 
-        <section className="settings__section">
+        <section className="card settings__section">
           <h2 className="section-title">Updates and logs</h2>
           <div className="btn-row">
             {updater.version ? (
-              <button className="btn btn--primary" disabled={updater.installing} onClick={() => updater.install().catch((e) => toasts.error(errorText(e)))}>
+              <button className="btn" disabled={updater.installing} onClick={() => updater.install().catch((e) => toasts.error(errorText(e)))}>
                 {updater.installing ? `Installing ${updater.progress != null ? Math.round(updater.progress * 100) + "%" : ""}` : `Install ${updater.version} and restart`}
               </button>
             ) : (

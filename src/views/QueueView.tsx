@@ -2,7 +2,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Ban, FolderInput, Pause, Play, RotateCcw, Snowflake, TriangleAlert, Usb, X } from "lucide-react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { api, errorText, Job, on, QueueEvent, Status, UsbVolume } from "../api";
+import { Mascot } from "../components/Brand";
 import { PageHeader } from "../components/PageHeader";
+import { Swatch } from "../components/Swatch";
 import type { ToastApi } from "../components/Toasts";
 import { bytes, plural, sourceLabel, speed } from "../format";
 
@@ -166,7 +168,7 @@ export function QueueView({ status, toasts }: { status: Status; toasts: ToastApi
           </>
         }
       />
-      {paused && active.length > 0 && <div className="banner">Uploads paused. They pick up where they left off.</div>}
+      {paused && active.length > 0 && <div className="banner edge">Uploads paused. They pick up where they left off.</div>}
       <div className="page__body queue">
         <div className="sources btn-row">
           <button className="btn" onClick={pickFolder}>
@@ -182,8 +184,13 @@ export function QueueView({ status, toasts }: { status: Status; toasts: ToastApi
 
         {jobs.length === 0 ? (
           <div className="empty">
-            <h2 className="empty__title">Queue's clear.</h2>
-            <p>Pulled and imported logs line up here, upload a few at a time, and freeze once Drive's checksum matches.</p>
+            <Mascot />
+            <div className="empty__body">
+              <h2 className="poster">
+                Queue's <span className="poster__accent">clear</span>
+              </h2>
+              <p>Pulled and imported logs line up here, upload a few at a time, and freeze once Drive's checksum matches.</p>
+            </div>
           </div>
         ) : (
           <>
@@ -196,7 +203,7 @@ export function QueueView({ status, toasts }: { status: Status; toasts: ToastApi
               <>
                 <div className="jobs__divider">
                   <h2 className="section-title">Done</h2>
-                  <button className="btn btn--ghost btn--small" onClick={() => act(async () => { await api.clearFinished(); reload(); })}>
+                  <button className="btn btn--quiet btn--small" onClick={() => act(async () => { await api.clearFinished(); reload(); })}>
                     Clear finished
                   </button>
                 </div>
@@ -221,7 +228,7 @@ function JobRow({ job: j, live, freezing, onAct }: { job: Job; live?: { sent: nu
   const done = j.state === "done";
   const cls = done ? (freezing ? "is-freezing" : "is-frozen") : "";
   return (
-    <li className={`job job--${j.state} ${cls}`}>
+    <li className={`job edge job--${j.state} ${cls}`}>
       <div className="job__main">
         <span className="job__name mono" title={j.name}>
           {j.name}
@@ -232,14 +239,9 @@ function JobRow({ job: j, live, freezing, onAct }: { job: Job; live?: { sent: nu
         </span>
       </div>
       <div className="job__bar">
-        {j.state !== "duplicate" && j.state !== "cancelled" && (
-          <div className="progress" aria-hidden="true">
-            <div className="progress__fill" style={{ transform: `scaleX(${frac})` }} />
-            <div className="progress__freeze" />
-          </div>
-        )}
+        {j.state !== "duplicate" && j.state !== "cancelled" && <Swatch value={frac} label={`${j.name} progress`} />}
         <span className="job__state">
-          {done && <Snowflake className="freeze-glint" size={14} aria-hidden="true" />}
+          {done && <Snowflake size={14} aria-hidden="true" />}
           {j.state === "failed" && <TriangleAlert size={14} aria-hidden="true" />}
           {j.state === "duplicate" && <Ban size={14} aria-hidden="true" />}
           <span className="num">{stateText(j, rate)}</span>
@@ -249,17 +251,17 @@ function JobRow({ job: j, live, freezing, onAct }: { job: Job; live?: { sent: nu
       <span className="job__size num">{j.state === "uploading" || j.state === "queued" || j.state === "paused" ? `${bytes(sent)} of ${bytes(j.size)}` : bytes(j.size)}</span>
       <div className="job__actions">
         {(j.state === "queued" || j.state === "uploading") && (
-          <button className="btn btn--ghost btn--icon btn--small" aria-label={`Pause ${j.name}`} title="Pause" onClick={() => onAct(() => api.pauseJob(j.id))}>
+          <button className="btn btn--quiet btn--icon btn--small" aria-label={`Pause ${j.name}`} title="Pause" onClick={() => onAct(() => api.pauseJob(j.id))}>
             <Pause size={14} aria-hidden="true" />
           </button>
         )}
         {(j.state === "paused" || j.state === "failed") && (
-          <button className="btn btn--ghost btn--icon btn--small" aria-label={`${j.state === "failed" ? "Retry" : "Resume"} ${j.name}`} title={j.state === "failed" ? "Retry" : "Resume"} onClick={() => onAct(() => api.resumeJob(j.id))}>
+          <button className="btn btn--quiet btn--icon btn--small" aria-label={`${j.state === "failed" ? "Retry" : "Resume"} ${j.name}`} title={j.state === "failed" ? "Retry" : "Resume"} onClick={() => onAct(() => api.resumeJob(j.id))}>
             {j.state === "failed" ? <RotateCcw size={14} aria-hidden="true" /> : <Play size={14} aria-hidden="true" />}
           </button>
         )}
         {!["done", "duplicate", "cancelled"].includes(j.state) && (
-          <button className="btn btn--ghost btn--icon btn--small" aria-label={`Cancel ${j.name}`} title="Cancel" onClick={() => onAct(() => api.cancelJob(j.id))}>
+          <button className="btn btn--quiet btn--icon btn--small" aria-label={`Cancel ${j.name}`} title="Cancel" onClick={() => onAct(() => api.cancelJob(j.id))}>
             <X size={14} aria-hidden="true" />
           </button>
         )}

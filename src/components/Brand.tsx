@@ -1,29 +1,19 @@
-// The Flash Freeze product mark (an ice facet, drawn here: it is the app's own
-// mark, not the YETI logo) and the YETI logo slot.
-//
-// The YETI mascot and wordmark files belong in assets/brand/ (SPEC.md 12.4).
-// They were not supplied, so the slot shows a plain text placeholder. Never
-// redraw the mascot or wordmark here; drop the supplied white SVG in instead.
+// The YETI logo and mascot, from the files supplied in the branding guidelines
+// (exported from Figma into assets/brand/). Used as-is: scaled, never redrawn,
+// recolored, or stretched. The file has no white version, so on dark themes the
+// logo sits on a white plate (see .logo and --logo-plate in the styles).
+import logoUrl from "../../assets/brand/yeti-logo.png";
+import mascotUrl from "../../assets/brand/yeti-mascot.png";
 
-export function Mark({ size = 24 }: { size?: number }) {
+export function Logo({ className = "" }: { className?: string }) {
   return (
-    <svg className="rail__mark" width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
-      <polygon points="12,1 21,7 12,12" fill="#8ACCEF" />
-      <polygon points="12,1 12,12 3,7" fill="#54B6E5" />
-      <polygon points="3,7 12,12 3,17" fill="#2599D2" />
-      <polygon points="21,7 21,17 12,12" fill="#54B6E5" />
-      <polygon points="3,17 12,12 12,23" fill="#54B6E5" />
-      <polygon points="12,12 21,17 12,23" fill="#8ACCEF" />
-    </svg>
+    <span className={`logo ${className}`}>
+      <img src={logoUrl} alt="YETI 3506" draggable={false} />
+    </span>
   );
 }
 
-/** Placeholder for the white YETI 3506 wordmark. Text only, per the spec. */
-export function YetiLogoSlot() {
-  return (
-    <span className="brand-placeholder" title="YETI logo placeholder: add the supplied white wordmark to assets/brand/">
-      YETI 3506
-      <small>Logo file pending</small>
-    </span>
-  );
+/** The mascot alone, for first run and empty states. Decorative: the text says what matters. */
+export function Mascot({ className = "empty__mascot" }: { className?: string }) {
+  return <img className={className} src={mascotUrl} alt="" aria-hidden="true" draggable={false} />;
 }

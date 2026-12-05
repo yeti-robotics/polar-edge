@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import { Copy, ExternalLink, FolderOpen, Play, Trash2, X } from "lucide-react";
+import { Primary } from "../components/Primary";
 import { api, Controller, errorText, Facets, Kind, LogRow } from "../api";
 import type { ToastApi } from "../components/Toasts";
-import { bytes, controllerLabel, dateTime, sourceLabel } from "../format";
+import { bytes, controllerLabel, date, dateTime, kindLabel, sourceLabel } from "../format";
 
 async function copyText(text: string) {
   try {
@@ -111,16 +112,23 @@ export function LogDrawer({
   return (
     <aside className="drawer" aria-label="Log details">
       <div className="drawer__head">
-        <h2 className="drawer__title mono selectable">{row.name}</h2>
-        <button className="btn btn--ghost btn--icon" onClick={onClose} aria-label="Close details (Esc)" title="Close (Esc)">
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <h2 className="drawer__title mono selectable">{row.name}</h2>
+          <div className="drawer__kind">
+            <span className={`kind kind--${row.kind}`}>{kindLabel(row.kind)}</span>
+            {row.event && <span>{row.event}{row.matchLabel ? ` ${row.matchLabel}` : ""}</span>}
+            <span className="num">{date(row.sortTime)}</span>
+          </div>
+        </div>
+        <button className="btn btn--quiet btn--icon" onClick={onClose} aria-label="Close details (Esc)" title="Close (Esc)">
           <X size={18} aria-hidden="true" />
         </button>
       </div>
       <div className="drawer__body">
         <div className="btn-row">
-          <button className="btn btn--primary" onClick={onOpen} title="Open in AdvantageScope (Enter)">
-            <Play size={16} aria-hidden="true" /> Open in AdvantageScope
-          </button>
+          <Primary onClick={onOpen} title="Open in AdvantageScope (Enter)" icon={<Play size={16} strokeWidth={2.25} />}>
+            Open in AdvantageScope
+          </Primary>
         </div>
         <div className="btn-row">
           <button
@@ -137,7 +145,7 @@ export function LogDrawer({
             <FolderOpen size={14} aria-hidden="true" /> {busy === "reveal" ? "Downloading" : "Reveal in folder"}
           </button>
           {row.webLink && (
-            <a className="btn btn--small btn--ghost" href={row.webLink} target="_blank" rel="noreferrer">
+            <a className="btn btn--small btn--quiet" href={row.webLink} target="_blank" rel="noreferrer">
               <ExternalLink size={14} aria-hidden="true" /> Drive
             </a>
           )}
@@ -159,8 +167,8 @@ export function LogDrawer({
         </dl>
 
         <section className="edit" aria-label="Edit details">
-          <h3 className="section-title">Details</h3>
-          {!row.canEdit && <p className="notice">You can view this log, but your Drive access doesn't allow edits. Ask for Contributor access to the shared drive.</p>}
+          <h3 className="section-title">Event, match, and notes</h3>
+          {!row.canEdit && <p className="notice edge">You can view this log, but your Drive access doesn't allow edits. Ask for Contributor access to the shared drive.</p>}
           <div className="edit__grid">
             <label className="field">
               <span className="field__label">Event</span>
@@ -198,7 +206,7 @@ export function LogDrawer({
             </span>
             <div className="tags-input" aria-labelledby="tags-label">
               {draft.tags.map((t) => (
-                <span key={t} className="chip">
+                <span key={t} className="tag">
                   {t}
                   {!disabled && (
                     <button className="chip__x" aria-label={`Remove tag ${t}`} onClick={() => setDraft({ ...draft, tags: draft.tags.filter((x) => x !== t) })}>
@@ -237,11 +245,11 @@ export function LogDrawer({
           </label>
           {row.canEdit && (
             <div className="btn-row">
-              <button className="btn btn--primary" disabled={!dirty && !tagInput.trim()} onClick={save}>
+              <Primary small disabled={!dirty && !tagInput.trim()} onClick={save}>
                 {saving ? "Saving" : "Save to Drive"}
-              </button>
+              </Primary>
               {dirty && (
-                <button className="btn btn--ghost" onClick={() => setDraft(toDraft(row))}>
+                <button className="btn btn--quiet" onClick={() => setDraft(toDraft(row))}>
                   Undo changes
                 </button>
               )}
@@ -252,15 +260,15 @@ export function LogDrawer({
         {row.canTrash && (
           <section className="danger" aria-label="Delete">
             {!confirmTrash ? (
-              <button className="btn btn--ghost btn--small" onClick={() => setConfirmTrash(true)}>
+              <button className="btn btn--quiet btn--small" onClick={() => setConfirmTrash(true)}>
                 <Trash2 size={14} aria-hidden="true" /> Move to Drive trash
               </button>
             ) : (
-              <div className="confirm" role="alertdialog" aria-label="Confirm move to trash">
+              <div className="confirm edge" role="alertdialog" aria-label="Confirm move to trash">
                 <p>Move this log to Drive's trash? It stays there for 30 days, and anyone in the shared drive can restore it.</p>
                 <div className="btn-row">
                   <button
-                    className="btn btn--danger-confirm"
+                    className="btn btn--danger"
                     autoFocus
                     disabled={busy === "trash"}
                     onClick={() => run("trash", async () => {

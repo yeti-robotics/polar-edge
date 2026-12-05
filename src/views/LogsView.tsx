@@ -6,6 +6,8 @@ import { PageHeader } from "../components/PageHeader";
 import type { ToastApi } from "../components/Toasts";
 import { bytes, controllerLabel, date, kindLabel, plural } from "../format";
 import { LogDrawer } from "./LogDrawer";
+import { Mascot } from "../components/Brand";
+import { Primary } from "../components/Primary";
 
 const PAGE = 400;
 const ROW_H = 40;
@@ -219,7 +221,7 @@ export function LogsView({ toasts, onView }: { toasts: ToastApi; onView: (v: "ro
         actions={
           <>
             <button className="btn" onClick={importFolder}>
-              <FolderInput size={16} aria-hidden="true" /> Import
+              <FolderInput size={16} aria-hidden="true" /> Import logs
             </button>
             <button
               className="btn btn--icon"
@@ -239,7 +241,7 @@ export function LogsView({ toasts, onView }: { toasts: ToastApi; onView: (v: "ro
           <input ref={searchRef} className="input" placeholder="Search logs" value={text} onChange={(e) => setText(e.target.value)} />
           <kbd className="kbd" aria-hidden="true">/</kbd>
         </label>
-        <select className="select" aria-label="Event" value={filter.event ?? ""} onChange={(e) => set({ event: e.target.value || undefined })}>
+        <select className={`select ${filter.event ? "is-set" : ""}`} aria-label="Event" value={filter.event ?? ""} onChange={(e) => set({ event: e.target.value || undefined })}>
           <option value="">All events</option>
           {facets.events.map((f) => (
             <option key={f.value} value={f.value}>
@@ -247,18 +249,18 @@ export function LogsView({ toasts, onView }: { toasts: ToastApi; onView: (v: "ro
             </option>
           ))}
         </select>
-        <select className="select" aria-label="Type" value={filter.kind ?? ""} onChange={(e) => set({ kind: e.target.value || undefined })}>
+        <select className={`select ${filter.kind ? "is-set" : ""}`} aria-label="Type" value={filter.kind ?? ""} onChange={(e) => set({ kind: e.target.value || undefined })}>
           <option value="">Any type</option>
           <option value="match">Matches</option>
           <option value="practice">Practice</option>
           <option value="unknown">Needs info</option>
         </select>
-        <select className="select" aria-label="Control system" value={filter.controller ?? ""} onChange={(e) => set({ controller: e.target.value || undefined })}>
+        <select className={`select ${filter.controller ? "is-set" : ""}`} aria-label="Control system" value={filter.controller ?? ""} onChange={(e) => set({ controller: e.target.value || undefined })}>
           <option value="">Any robot</option>
           <option value="roborio">roboRIO</option>
           <option value="systemcore">Systemcore</option>
         </select>
-        <select className="select" aria-label="Tag" value={filter.tag ?? ""} onChange={(e) => set({ tag: e.target.value || undefined })}>
+        <select className={`select ${filter.tag ? "is-set" : ""}`} aria-label="Tag" value={filter.tag ?? ""} onChange={(e) => set({ tag: e.target.value || undefined })}>
           <option value="">Any tag</option>
           {facets.tags.map((f) => (
             <option key={f.value} value={f.value}>
@@ -266,7 +268,7 @@ export function LogsView({ toasts, onView }: { toasts: ToastApi; onView: (v: "ro
             </option>
           ))}
         </select>
-        <select className="select" aria-label="Uploader" value={filter.uploader ?? ""} onChange={(e) => set({ uploader: e.target.value || undefined })}>
+        <select className={`select ${filter.uploader ? "is-set" : ""}`} aria-label="Uploader" value={filter.uploader ?? ""} onChange={(e) => set({ uploader: e.target.value || undefined })}>
           <option value="">Anyone</option>
           {facets.uploaders.map((f) => (
             <option key={f.value} value={f.value}>
@@ -274,7 +276,7 @@ export function LogsView({ toasts, onView }: { toasts: ToastApi; onView: (v: "ro
             </option>
           ))}
         </select>
-        <select className="select" aria-label="Dates" value={datePreset} onChange={(e) => pickDates(e.target.value)}>
+        <select className={`select ${datePreset !== "any" ? "is-set" : ""}`} aria-label="Dates" value={datePreset} onChange={(e) => pickDates(e.target.value)}>
           <option value="any">Any date</option>
           <option value="7">Last 7 days</option>
           <option value="30">Last 30 days</option>
@@ -297,15 +299,17 @@ export function LogsView({ toasts, onView }: { toasts: ToastApi; onView: (v: "ro
           </span>
         )}
         {filtered && (
-          <button className="btn btn--ghost btn--small" onClick={clearAll}>
+          <button className="btn btn--quiet btn--small" onClick={clearAll}>
             <X size={14} aria-hidden="true" /> Clear
           </button>
         )}
       </div>
 
-      {error && <div className="banner">Can't read the catalog: {error}</div>}
+      {error && <div className="banner edge">Can't read the catalog: {error}</div>}
 
-      <div className={`grid ${selRow ? "grid--drawer" : ""}`} role="grid" aria-rowcount={total + 1} aria-label="Logs">
+      <div className="logs__body">
+      <div className="logs__main">
+      <div className="grid" role="grid" aria-rowcount={total + 1} aria-label="Logs">
         <div className="grid__head" role="row" aria-rowindex={1}>
           {columns.map((c) => {
             const active = c.key && filter.sort === c.key;
@@ -326,24 +330,29 @@ export function LogsView({ toasts, onView }: { toasts: ToastApi; onView: (v: "ro
         <div className="grid__body" ref={bodyRef} onScroll={onScroll}>
           {catalogSize === 0 ? (
             <div className="empty">
-              <h2 className="empty__title">No logs yet.</h2>
-              <p>Plug into the robot and pull, drop .wpilog files on this window, or import a folder. Teammates' uploads show up here on their own.</p>
-              <div className="btn-row">
-                <button className="btn btn--primary" onClick={() => onView("robot")}>
-                  Go to Robot
-                </button>
-                <button className="btn" onClick={importFolder}>
-                  Import a folder
-                </button>
+              <Mascot />
+              <div className="empty__body">
+                <h2 className="poster">
+                  No logs <span className="poster__accent">yet</span>
+                </h2>
+                <p>Plug into the robot and pull, drop .wpilog files on this window, or import a folder. Teammates' uploads show up here on their own.</p>
+                <div className="btn-row">
+                  <Primary onClick={() => onView("robot")}>Go to Robot</Primary>
+                  <button className="btn" onClick={importFolder}>
+                    Import a folder
+                  </button>
+                </div>
               </div>
             </div>
           ) : rows.length === 0 && catalogSize != null && filtered ? (
-            <div className="empty">
-              <h2 className="empty__title">Nothing matches.</h2>
-              <p>No log fits all of those filters.</p>
-              <button className="btn" onClick={clearAll}>
-                Clear filters
-              </button>
+            <div className="empty empty--small">
+              <div className="empty__body">
+                <h2 className="section-title">Nothing matches</h2>
+                <p>No log fits all of those filters.</p>
+                <button className="btn" onClick={clearAll}>
+                  Clear filters
+                </button>
+              </div>
             </div>
           ) : (
             <div style={{ height: rows.length * ROW_H, position: "relative" }}>
@@ -380,14 +389,14 @@ export function LogsView({ toasts, onView }: { toasts: ToastApi; onView: (v: "ro
                     </div>
                     <div role="gridcell" className="c-tags">
                       {r.tags.slice(0, 2).map((t) => (
-                        <span key={t} className="chip">
+                        <span key={t} className="tag">
                           {t}
                         </span>
                       ))}
-                      {r.tags.length > 2 && <span className="chip chip--outline">+{r.tags.length - 2}</span>}
+                      {r.tags.length > 2 && <span className="tag num">+{r.tags.length - 2}</span>}
                     </div>
                     <div role="gridcell" className="c-status" title={r.controller === "unknown" ? undefined : controllerLabel(r.controller)}>
-                      <span className={`chip ${r.kind === "unknown" ? "chip--outline" : r.kind === "match" ? "chip--strong" : ""}`}>{kindLabel(r.kind)}</span>
+                      <span className={`kind kind--${r.kind}`}>{kindLabel(r.kind)}</span>
                     </div>
                   </div>
                 );
@@ -395,6 +404,7 @@ export function LogsView({ toasts, onView }: { toasts: ToastApi; onView: (v: "ro
             </div>
           )}
         </div>
+      </div>
       </div>
       {selRow && (
         <LogDrawer
@@ -410,6 +420,7 @@ export function LogsView({ toasts, onView }: { toasts: ToastApi; onView: (v: "ro
           }}
         />
       )}
+      </div>
     </div>
   );
 }

@@ -1,26 +1,23 @@
 /*
- * Flash Freeze design tokens.
+ * Flash Freeze design tokens: the Guidebook direction (see DESIGN.md).
  *
- * The seven palette colors come straight from the 3506 YETI Robotics Branding
- * Guidelines (hex values; the guideline's printed RGB for Cerulean has a typo).
- * Deep tones carry structure; bright tones are reserved for focal points.
- *
- * Everything marked "derived" is Dark Prussian Blue mixed with black (dark
- * theme) or white (light theme), as SPEC.md 12.2 allows. Derived shades are
- * never used for the logo. Every text and background pair is checked by
+ * Built from the 3506 YETI Robotics Branding Guidelines: neutral paper and ink
+ * do the work, the seven guideline blues mark what matters. Surfaces are never
+ * tinted blue. Every text and background pair is checked by
  * scripts/contrast.mjs (4.5:1 body text, 3:1 large text and UI parts).
  */
 
 :root {
-  /* Guideline palette */
-  --ff-prussian: #164664; /* Dark Prussian Blue: chrome, headers, dark base */
-  --ff-teal: #145378; /* Deep Teal: panels, selected rows (dark) */
-  --ff-ocean: #146290; /* Ocean Blue: framing, light theme headings */
-  --ff-cerulean: #177ab2; /* Cerulean: links and focus on light only */
-  --ff-cyan: #2599d2; /* Bright Cyan: progress, active states */
-  --ff-yeti: #54b6e5; /* YETI Blue: the brand color, rules, primary action */
-  --ff-ice: #8accef; /* Light Ice Blue: highlights, the freeze, text on dark */
-  --ff-white: #ffffff;
+  /* The seven guideline blues, in order from deepest to lightest. */
+  --b1: #164664; /* Dark Prussian Blue */
+  --b2: #145378; /* Deep Teal */
+  --b3: #146290; /* Ocean Blue */
+  --b4: #177ab2; /* Cerulean */
+  --b5: #2599d2; /* Bright Cyan */
+  --b6: #54b6e5; /* YETI Blue */
+  --b7: #8accef; /* Light Ice Blue */
+  --white: #ffffff;
+  --black: #111111;
 
   /* Type */
   --font-sans: "Libre Franklin Variable", "Libre Franklin", system-ui, sans-serif;
@@ -30,13 +27,10 @@
   --text-sm: 12px;
   --text-row: 13px;
   --text-base: 14px;
-  --text-md: 16px;
-  --text-lg: 20px;
-  --text-xl: 24px;
-  --text-2xl: 28px;
-  --weight-body: 500;
-  --weight-label: 700;
-  --weight-head: 800;
+  --text-md: 17px;
+  --text-lg: 22px;
+  --text-title: 30px;
+  --text-poster: 34px;
 
   /* Space: 4 px grid */
   --s-1: 4px;
@@ -49,99 +43,73 @@
   --s-10: 40px;
   --s-12: 48px;
 
-  /* Shape: square or lightly rounded; the chamfer is the only unusual shape */
-  --r-1: 2px;
-  --r-2: 4px;
+  /* Shape: rounded like the guide's cards; no chamfers */
+  --r-tag: 6px;
+  --r-control: 10px;
+  --r-card: 14px;
+  --r-drawer: 16px;
   --r-pill: 999px;
-  --chamfer: 10px;
-  --chamfer-card: 14px;
+  --stroke: 1px;
+  --stroke-strong: 1.5px;
+  --edge: 5px;
 
   /* Layout */
-  --rail-w: 188px;
-  --status-h: 36px;
+  --rail-w: 232px;
+  --status-h: 40px;
   --row-h: 40px;
-  --drawer-w: 400px;
+  --drawer-w: 420px;
 
-  /* Motion: transform, opacity and clip-path only; 150 to 300 ms; custom curves */
-  --ease-out: cubic-bezier(0.22, 0.9, 0.24, 1);
-  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
-  --ease-freeze: cubic-bezier(0.3, 0.7, 0.1, 1);
+  /* Motion */
+  --ease: cubic-bezier(0.22, 0.9, 0.24, 1);
   --t-fast: 150ms;
-  --t-med: 220ms;
-  --t-slow: 300ms;
+  --t-enter: 220ms;
+  --t-step: 40ms;
 }
 
-/* Dark theme (default: pits are dim). */
+/* Light: white pages and black lines, like the printed guide. */
 :root,
-:root[data-theme="dark"] {
-  color-scheme: dark;
-  /* derived: Dark Prussian Blue mixed with black */
-  --bg: #0a1f2d; /* 45% */
-  --bg-chrome: #0c2737; /* 55%: rail and status bar */
-  --surface: #0e2e41; /* 65%: panels, drawer, table */
-  --surface-raised: #11374e; /* 78%: hover, inputs */
-  --border: #1a4a68; /* Prussian lifted toward Ocean for visible edges (derived) */
-  /* end derived */
-  --border-strong: var(--ff-prussian);
-
-  --row-selected: var(--ff-teal);
-  --text: var(--ff-white);
-  --text-muted: var(--ff-ice);
-  --text-faint: #6498b5; /* derived: Light Ice Blue mixed into the background */
-  --control-border: #6498b5; /* derived: input and checkbox edges, 3:1 or better */
-  --heading: var(--ff-white);
-  --link: var(--ff-ice);
-  --focus: var(--ff-yeti);
-  --accent: var(--ff-yeti);
-  --accent-hover: var(--ff-ice);
-  --on-accent: #0a1f2d; /* derived: text on YETI Blue */
-  --progress: var(--ff-cyan);
-  --progress-track: var(--surface-raised);
-  --freeze: var(--ff-ice);
-  --rule: var(--ff-yeti);
-  --chip-bg: var(--surface-raised);
-  --chip-text: var(--ff-ice);
-  --chip-strong-bg: var(--ff-teal);
-  --chip-strong-text: var(--ff-white);
-  --scrim: rgba(5, 16, 24, 0.72); /* derived */
-  --shadow: 0 12px 32px rgba(3, 10, 16, 0.45);
-  --rail-bg: var(--bg-chrome);
-  --rail-active: var(--surface-raised);
-}
-
-/* Light theme: deep tones still carry the structure (the rail stays Prussian). */
 :root[data-theme="light"] {
   color-scheme: light;
-  /* derived: Dark Prussian Blue mixed with white */
-  --bg: #fafbfc; /* 2%: light enough for Cerulean links at 4.5:1 */
-  --bg-chrome: #ffffff; /* 0%: status bar */
-  --surface: #ffffff;
-  --surface-raised: #eff2f4; /* 7% */
-  --border: #d5dee3; /* 18% */
-  --border-strong: #adbec9; /* 35% */
-  --row-selected: #dde8ee; /* 14% */
-  --text-muted: #50748b; /* 75% */
-  --text-faint: #50748b; /* 75%: faint text never drops below 4.5:1 */
-  --control-border: #6e8c9f; /* 62%: input and checkbox edges, 3:1 or better */
-  --progress-track: #e1e8ec; /* 12% */
-  --rail-active: #0e2e41; /* black mix 65% */
-  /* end derived */
+  --paper: #f9fafb;
+  --card: #ffffff;
+  --card-sunk: #f0f2f4;
+  --ink: #111111;
+  --ink-2: #4b5259;
+  --ink-3: #676d74;
+  --line: #111111;
+  --hairline: #e3e6e9;
+  --control: #8a9097; /* input edges: 3:1 on card */
+  --accent: var(--b6);
+  --accent-ink: var(--b4); /* YETI Blue is never text on light */
+  --on-accent: #111111;
+  --selected: #e8f4fb; /* paper with a breath of Light Ice Blue, for the selected row */
+  --focus: var(--b4);
+  --track: #e3e6e9;
+  --part: var(--b4); /* the segment in progress: 3:1 on the track */
+  --scrim: rgba(17, 17, 17, 0.32);
+  --logo-plate: transparent;
+}
 
-  --text: var(--ff-prussian);
-  --heading: var(--ff-prussian);
-  --link: var(--ff-cerulean);
-  --focus: var(--ff-cerulean);
-  --accent: var(--ff-yeti);
-  --accent-hover: var(--ff-ice);
-  --on-accent: #0a1f2d;
-  --progress: var(--ff-ocean); /* Bright Cyan is under 3:1 on light tracks */
-  --freeze: var(--ff-ice);
-  --rule: var(--ff-yeti);
-  --chip-bg: var(--surface-raised);
-  --chip-text: var(--ff-prussian);
-  --chip-strong-bg: var(--ff-prussian);
-  --chip-strong-text: var(--ff-white);
-  --scrim: rgba(22, 70, 100, 0.35);
-  --shadow: 0 12px 32px rgba(22, 70, 100, 0.16);
-  --rail-bg: var(--ff-prussian);
+/* Dark: the same language inverted, for dim pits. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --paper: #0d0e10;
+  --card: #16181b;
+  --card-sunk: #1e2125;
+  --ink: #f5f6f7;
+  --ink-2: #b9bec4;
+  --ink-3: #8f959c;
+  --line: #666c73;
+  --hairline: #2a2e33;
+  --control: #6f757c;
+  --accent: var(--b6);
+  --accent-ink: var(--b6);
+  --on-accent: #111111;
+  --selected: #1d2a33; /* card with a breath of Dark Prussian Blue */
+  --focus: var(--b7);
+  --track: #2a2e33;
+  --part: var(--b5);
+  --scrim: rgba(0, 0, 0, 0.6);
+  /* The logo file has no white version, so on dark it sits on a white plate. */
+  --logo-plate: #ffffff;
 }

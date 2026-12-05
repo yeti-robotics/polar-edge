@@ -43,53 +43,54 @@ function ratio(a, b) {
 // [foreground, background, minimum, what it is]
 const BODY = 4.5, LARGE = 3;
 const shared = [
-  ["text", "bg", BODY, "body text"],
-  ["text", "surface", BODY, "table and drawer text"],
-  ["text", "surface-raised", BODY, "text on hover rows and buttons"],
-  ["text", "row-selected", BODY, "selected row text"],
-  ["text", "bg-chrome", BODY, "status bar text"],
-  ["text-muted", "bg", BODY, "secondary text"],
-  ["text-muted", "surface", BODY, "secondary text on panels"],
-  ["text-muted", "bg-chrome", BODY, "status bar secondary text"],
-  ["text-faint", "bg", BODY, "tertiary text"],
-  ["text-faint", "surface", BODY, "tertiary text on panels"],
-  ["heading", "bg", LARGE, "page titles"],
-  ["link", "bg", BODY, "links"],
-  ["link", "surface", BODY, "links on panels"],
+  ["ink", "paper", BODY, "body text"],
+  ["ink", "card", BODY, "text on cards"],
+  ["ink", "card-sunk", BODY, "text on hover rows and inputs"],
+  ["ink", "selected", BODY, "selected row text"],
+  ["ink-2", "paper", BODY, "secondary text"],
+  ["ink-2", "card", BODY, "secondary text on cards"],
+  ["ink-2", "card-sunk", BODY, "secondary text on sunk surfaces"],
+  ["ink-2", "selected", BODY, "secondary text on the selected row"],
+  ["ink-3", "paper", BODY, "muted text"],
+  ["ink-3", "card", BODY, "muted text on cards"],
+  ["accent-ink", "paper", BODY, "accent text and links"],
+  ["accent-ink", "card", BODY, "accent text and links on cards"],
   ["on-accent", "accent", BODY, "primary button label"],
-  ["on-accent", "accent-hover", BODY, "primary button label, hover"],
-  ["chip-text", "chip-bg", BODY, "chips"],
-  ["chip-strong-text", "chip-strong-bg", BODY, "strong chips"],
-  ["focus", "bg", LARGE, "focus ring"],
-  ["focus", "surface", LARGE, "focus ring on panels"],
-  ["control-border", "bg", LARGE, "input edges"],
-  ["control-border", "surface", LARGE, "input edges on panels"],
-  ["progress", "progress-track", LARGE, "progress bar fill"],
-  ["freeze", "surface", LARGE, "frozen bar on panels (dark)"],
+  ["on-accent", "b7", BODY, "primary button label, hover"],
+  ["card", "ink", BODY, "chosen segment and danger button"],
+  ["focus", "paper", LARGE, "focus ring"],
+  ["focus", "card", LARGE, "focus ring on cards"],
+  ["control", "card", LARGE, "input edges"],
+  ["control", "paper", LARGE, "input edges on paper"],
+  ["line", "card", LARGE, "card outlines"],
+  ["line", "paper", LARGE, "card outlines on paper"],
 ];
-// The rail is Dark Prussian Blue (or a darker derived shade) in both themes.
-const rail = [
-  ["ff-white", "rail-bg", BODY, "rail labels"],
-  ["ff-ice", "rail-bg", BODY, "rail secondary text"],
-  ["ff-white", "rail-active", BODY, "active rail item"],
-  ["ff-yeti", "rail-bg", LARGE, "rail accent bar"],
-];
+// Markers that carry meaning (each also has a word beside it).
+const markers = {
+  light: [
+    ["b1", "card", LARGE, "match marker"],
+    ["b4", "card", LARGE, "practice marker and live dot"],
+    ["part", "track", LARGE, "progress fill on the track"],
+  ],
+  dark: [
+    ["b6", "card", LARGE, "match marker and live dot"],
+    ["b7", "card", LARGE, "practice marker"],
+    ["part", "track", LARGE, "progress fill on the track"],
+  ],
+};
 // Fixed pairs used directly in components.
 const fixed = [
-  ["#ffffff", "#164664", BODY, "toast text on Dark Prussian Blue"],
-  ["#8accef", "#164664", BODY, "toast action on Dark Prussian Blue"],
-  ["#0a1f2d", "#54b6e5", BODY, "count badge on YETI Blue"],
-  ["#164664", "#ffffff", BODY, "trash confirm button"],
+  ["#111111", "#ffffff", BODY, "arrow box on the primary button"],
+  ["#111111", "#54b6e5", BODY, "count text on YETI Blue"],
 ];
 // Guideline rule: YETI Blue must never be text on light backgrounds.
-const forbidden = [["#54b6e5", "#ffffff"], ["#54b6e5", "#fafbfc"]];
+const forbidden = [["#54b6e5", "#ffffff"], ["#54b6e5", "#f9fafb"]];
 
 let failed = 0;
 function check(name, theme) {
   console.log(`\n${name}`);
-  const pairs = [...shared, ...rail];
+  const pairs = [...shared, ...markers[name]];
   for (const [fg, bg, min, what] of pairs) {
-    if (name === "light" && fg === "freeze") continue; // light theme pairs the frozen bar with Prussian text instead
     const a = resolve(theme, `var(--${fg})`), b = resolve(theme, `var(--${bg})`);
     const r = ratio(a, b);
     const ok = r >= min;
