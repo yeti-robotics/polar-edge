@@ -63,7 +63,7 @@ function SignIn({ status, toasts }: { status: Status; toasts: ToastApi }) {
   );
 }
 
-function PickFolder({ toasts }: { toasts: ToastApi }) {
+export function PickFolder({ toasts, onChosen, lede = true }: { toasts: ToastApi; onChosen?: () => void; lede?: boolean }) {
   const [locations, setLocations] = useState<Location[] | null>(null);
   const [trail, setTrail] = useState<{ id: string; name: string }[]>([]);
   const [folders, setFolders] = useState<BrowseFolder[] | null>(null);
@@ -86,6 +86,7 @@ function PickFolder({ toasts }: { toasts: ToastApi }) {
     setBusy(true);
     try {
       await api.chooseFolder(input);
+      onChosen?.();
     } catch (e) {
       toasts.error(errorText(e));
     } finally {
@@ -95,7 +96,7 @@ function PickFolder({ toasts }: { toasts: ToastApi }) {
 
   return (
     <>
-      <p className="first__lede">Pick the shared drive, or a folder inside it. Flash Freeze only reads and writes there, and makes one folder per year.</p>
+      {lede && <p className="first__lede">Pick the shared drive, or a folder inside it. Flash Freeze only reads and writes there, and makes one folder per year.</p>}
       {error && <p className="notice">{error}</p>}
       <nav className="crumbs" aria-label="Folder path">
         <button className="link" onClick={() => setTrail([])}>

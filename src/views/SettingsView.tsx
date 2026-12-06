@@ -7,6 +7,7 @@ import { Primary } from "../components/Primary";
 import type { ToastApi } from "../components/Toasts";
 import { controllerLabel } from "../format";
 import type { UpdaterState } from "../updater";
+import { PickFolder } from "./FirstRun";
 
 const SET = "\u0000set";
 
@@ -55,6 +56,7 @@ export function SettingsView({ status, toasts, updater }: { status: Status; toas
   const [saved, setSaved] = useState<string>("");
   const [defaults, setDefaults] = useState<Record<string, Profile | null>>({});
   const [dsFolders, setDsFolders] = useState<string[]>([]);
+  const [changingFolder, setChangingFolder] = useState(false);
 
   useEffect(() => {
     api.config().then((c) => {
@@ -73,6 +75,8 @@ export function SettingsView({ status, toasts, updater }: { status: Status; toas
 
   if (!cfg) return <div className="page" />;
   const dirty = JSON.stringify(cfg) !== saved;
+  // Switching folders while uploads are waiting would leave them behind, so hold off.
+  const queueBusy = status.queue.waiting + status.queue.active > 0;
   const set = (patch: Partial<AppConfig>) => setCfg({ ...cfg, ...patch });
 
   const save = async () => {
@@ -118,7 +122,23 @@ export function SettingsView({ status, toasts, updater }: { status: Status; toas
             {status.sharedDrive ? <span className="faint"> in a shared drive</span> : null}
           </p>
           <p className="faint">Signed in as {status.accountName ?? status.account ?? "nobody"}. Access to logs is membership in the shared drive.</p>
+          {queueBusy && !status.demo && <p className="faint">Finish or clear the upload queue before changing the logs folder.</p>}
+          {changingFolder && (
+            <PickFolder
+              toasts={toasts}
+              lede={false}
+              onChosen={() => {
+                setChangingFolder(false);
+                toasts.done("Logs folder changed.");
+              }}
+            />
+          )}
           <div className="btn-row">
+            {!status.demo && status.account && (
+              <button className="btn" disabled={queueBusy && !changingFolder} onClick={() => setChangingFolder(!changingFolder)}>
+                <FolderOpen size={16} aria-hidden="true" /> {changingFolder ? "Cancel" : "Change folder"}
+              </button>
+            )}
             <button className="btn" onClick={() => api.signOut().catch((e) => toasts.error(errorText(e)))}>
               <LogOut size={16} aria-hidden="true" /> {status.demo ? "Leave the demo" : "Sign out"}
             </button>
@@ -201,18 +221,23 @@ export function SettingsView({ status, toasts, updater }: { status: Status; toas
               ["stagingDir", "Staging folder", true, "Where pulled logs wait for upload. Applies the next time the logs folder opens."],
               ["cacheDir", "Download cache", true, "Where opened logs are kept. Applies the next time the logs folder opens."],
             ] as const
-          ).map(([key, label, dir, hint]) => (
-            <div className="field" key={key}>
-              <span className="field__label">{label}</span>
-              <div className="path-row">
-                <input className="input mono" value={cfg[key] ?? ""} placeholder="Default" onChange={(e) => set({ [key]: e.target.value || null } as Partial<AppConfig>)} />
-                <button className="btn" onClick={() => pick(key, dir)}>
-                  <FolderOpen size={16} aria-hidden="true" /> Choose
-                </button>
+          ).map(([key, label, dir, hint]) => {
+            // The real folder in use right now, so "default" is never a mystery.
+            const inUse = key === "cacheDir" ? status.cacheDir : key === "stagingDir" ? status.stagingDir : null;
+            return (
+              <div className="field" key={key}>
+                <span className="field__label">{label}</span>
+                <div className="path-row">
+                  <input className="input mono" value={cfg[key] ?? ""} placeholder={inUse ?? "Default"} onChange={(e) => set({ [key]: e.target.value || null } as Partial<AppConfig>)} />
+                  <button className="btn" onClick={() => pick(key, dir)}>
+                    <FolderOpen size={16} aria-hidden="true" /> Choose
+                  </button>
+                </div>
+                <span className="field__hint">{hint}</span>
+                {inUse && <span className="field__hint block mono">In use: {inUse}</span>}
               </div>
-              <span className="field__hint">{hint}</span>
-            </div>
-          ))}
+            );
+          })}
         </section>
 
         <section className="card settings__section">

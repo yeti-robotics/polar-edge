@@ -46,6 +46,9 @@ export interface Status {
   folderId: string | null;
   folderName: string | null;
   sharedDrive: boolean;
+  /** The folders in use right now (the Settings overrides only apply when the logs folder next opens). */
+  stagingDir: string | null;
+  cacheDir: string | null;
   logCount: number;
   teamNumber: number;
   controller: Controller;

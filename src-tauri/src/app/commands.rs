@@ -40,6 +40,10 @@ pub struct Status {
     pub folder_id: Option<String>,
     pub folder_name: Option<String>,
     pub shared_drive: bool,
+    /// Where the open library keeps pulled logs waiting for upload, and downloaded
+    /// logs. These are the real folders in use, not the Settings overrides.
+    pub staging_dir: Option<String>,
+    pub cache_dir: Option<String>,
     pub log_count: u64,
     pub team_number: u32,
     pub controller: crate::logmeta::Controller,
@@ -84,6 +88,8 @@ pub async fn get_status(state: State<'_, AppState>) -> Result<Status> {
         folder_id: lib.as_ref().map(|l| l.root_id.clone()),
         folder_name: lib.as_ref().map(|l| l.root_name.clone()),
         shared_drive: lib.as_ref().is_some_and(|l| l.scope.is_some()),
+        staging_dir: lib.as_ref().map(|l| l.staging_dir().display().to_string()),
+        cache_dir: lib.as_ref().map(|l| l.cache_dir().display().to_string()),
         log_count: match &lib {
             Some(l) => l.index.log_count()?,
             None => 0,
