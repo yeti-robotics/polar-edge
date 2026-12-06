@@ -1,6 +1,6 @@
 [package]
 name = "flash-freeze"
-version = "0.1.0"
+version = "0.1.1"
 description = "Pull robot logs off the roboRIO or Systemcore and keep them in the team's shared Drive"
 authors = ["YETI Robotics (FRC Team 3506)"]
 edition = "2021"
