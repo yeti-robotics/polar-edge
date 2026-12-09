@@ -387,6 +387,39 @@ impl DriveApi for FakeDrive {
         self.get(&s, &id)
     }
 
+    async fn create_text_file(&self, parent_id: &str, name: &str, text: &str) -> Result<RemoteFile> {
+        let mut s = self.lock();
+        Self::check_fault(&mut s)?;
+        if s.roles.get(&self.user) == Some(&Role::Viewer) {
+            return Err(Error::Drive { status: 403, message: "insufficientFilePermissions".into() });
+        }
+        self.get(&s, parent_id)?;
+        let id = next_id(&mut s);
+        let mut f = blank(&id, name, Some(parent_id), "text/plain", &self.user);
+        f.md5 = Some(md5_hex(text.as_bytes()));
+        f.size = Some(text.len() as u64);
+        commit(&mut s, Entry { file: f, content: Some(text.as_bytes().to_vec()) });
+        self.get(&s, &id)
+    }
+
+    async fn update_text_file(&self, file_id: &str, text: &str) -> Result<RemoteFile> {
+        let mut s = self.lock();
+        Self::check_fault(&mut s)?;
+        let me = self.get(&s, file_id)?;
+        if !me.can_edit {
+            return Err(Error::Drive { status: 403, message: "insufficientFilePermissions".into() });
+        }
+        let mut e = s.entries.remove(file_id).expect("checked above");
+        e.file.md5 = Some(md5_hex(text.as_bytes()));
+        e.file.size = Some(text.len() as u64);
+        e.file.modified_time = now();
+        e.file.last_modifier_email = Some(self.user.clone());
+        e.file.last_modifier_name = Some(display_name(&self.user));
+        e.content = Some(text.as_bytes().to_vec());
+        commit(&mut s, e);
+        self.get(&s, file_id)
+    }
+
     async fn begin_upload(&self, meta: &NewFile, size: u64) -> Result<String> {
         let mut s = self.lock();
         Self::check_fault(&mut s)?;

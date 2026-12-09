@@ -163,6 +163,8 @@ Do not bring over: `refs.rs`, `sidecar/` (SwRefs and all C#), `rename.rs`, `chec
 - `sources/`: folder import, Driver Station folder watcher, USB import.
 - `queue/`: job journal, scheduler, retry, throttle.
 - `logmeta.rs`: filename parser and metadata model.
+- `wpilog.rs`: streams a `.wpilog` for time per Driver Station mode and the controller serial number.
+- `robotmap.rs`: serial number to robot name, stored in Drive as `.flash-freeze/robots.txt` in the logs folder.
 
 ### Data model (local SQLite cache of Drive)
 

@@ -231,6 +231,7 @@ async fn upload(
         let session = match job.session.clone() {
             Some(s) => s,
             None => {
+                read_inside(job).await;
                 let parent = lib.year_folder(&job.year()).await?;
                 let mut meta = job.meta.clone();
                 meta.uploader_email = Some(lib.me.email.clone());
@@ -270,6 +271,25 @@ async fn upload(
         }
     }
     Err(Error::Network("the upload kept restarting".into()))
+}
+
+/// Read the Driver Station mode times and the serial number out of the staged log,
+/// so they go to Drive with it. A log that can't be read still uploads without them.
+async fn read_inside(job: &mut Job) {
+    if job.meta.modes.is_some() {
+        return;
+    }
+    let src = job.src.clone();
+    match tokio::task::spawn_blocking(move || crate::wpilog::analyze(&src)).await {
+        Ok(Ok(a)) => {
+            job.meta.modes = Some(a.modes);
+            if job.meta.serial.is_none() {
+                job.meta.serial = a.serial;
+            }
+        }
+        Ok(Err(e)) => tracing::warn!(file = %job.name, %e, "could not read the log's driver station data"),
+        Err(e) => tracing::warn!(file = %job.name, %e, "reading the log's driver station data failed"),
+    }
 }
 
 fn progress_reporter(queue: Arc<Queue>, job_id: String, size: u64) -> Arc<dyn Fn(u64) + Send + Sync> {

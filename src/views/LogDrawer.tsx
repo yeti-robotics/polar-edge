@@ -2,9 +2,9 @@ import { useEffect, useState } from "react";
 import { Copy, ExternalLink, FolderOpen, Play, Trash2, X } from "lucide-react";
 import { Primary } from "../components/Primary";
 import { Spinner } from "../components/Spinner";
-import { api, Controller, errorText, Facets, Kind, LogRow } from "../api";
+import { api, Controller, errorText, Facets, Kind, LogRow, Modes } from "../api";
 import type { ToastApi } from "../components/Toasts";
-import { bytes, controllerLabel, date, dateTime, kindLabel, sourceLabel } from "../format";
+import { bytes, clock, controllerLabel, date, dateTime, enabledSecs, hasModes, kindLabel, sourceLabel } from "../format";
 
 async function copyText(text: string) {
   try {
@@ -17,6 +17,41 @@ async function copyText(text: string) {
     document.execCommand("copy");
     ta.remove();
   }
+}
+
+/** How long the robot spent in each Driver Station mode: a bar, then the numbers. */
+function ModeTimes({ m }: { m: Modes }) {
+  const parts = [
+    ["disabled", "Disabled", m.disabled],
+    ["auto", "Auto", m.auto],
+    ["teleop", "Teleop", m.teleop],
+    ["test", "Test", m.test],
+  ] as const;
+  const summary = `${parts.map(([, label, s]) => `${label} ${clock(s)}`).join(", ")}`;
+  return (
+    <div className="modes">
+      <div className="modes__bar" role="img" aria-label={summary}>
+        {parts
+          .filter(([, , s]) => s > 0)
+          .map(([k, , s]) => (
+            <span key={k} className={`modes__seg modes__seg--${k}`} style={{ flexGrow: s }} />
+          ))}
+      </div>
+      <ul className="modes__list">
+        {parts.map(([k, label, s]) => (
+          <li key={k}>
+            <span className={`modes__dot modes__seg--${k}`} aria-hidden="true" />
+            {label}
+            <span className="num">{clock(s)}</span>
+          </li>
+        ))}
+        <li className="modes__total">
+          Enabled in total
+          <span className="num">{clock(enabledSecs(m))}</span>
+        </li>
+      </ul>
+    </div>
+  );
 }
 
 interface Draft {
@@ -39,6 +74,7 @@ const toDraft = (r: LogRow): Draft => ({
 
 export function LogDrawer({
   row,
+  robotName,
   facets,
   toasts,
   onClose,
@@ -49,6 +85,8 @@ export function LogDrawer({
   onTrashed,
 }: {
   row: LogRow;
+  /** The team's name for the robot whose serial is in this log, if it has one. */
+  robotName: string | null;
   facets: Facets;
   toasts: ToastApi;
   onClose: () => void;
@@ -166,6 +204,27 @@ export function LogDrawer({
         <dl className="facts">
           <dt>Logged</dt>
           <dd className="num">{dateTime(row.logTimeUtc) || <span className="faint">Not in the name</span>}</dd>
+          <dt>Robot</dt>
+          <dd>
+            {row.serial ? (
+              <>
+                {robotName ?? <span className="faint">Not named yet</span>}{" "}
+                <span className="mono faint selectable" title="Controller serial number">
+                  {row.serial}
+                </span>
+              </>
+            ) : (
+              <span className="faint">{row.modes ? "No serial number in this log" : "Not read yet"}</span>
+            )}
+          </dd>
+          <dt>Driver Station</dt>
+          <dd>
+            {hasModes(row.modes) ? (
+              <ModeTimes m={row.modes} />
+            ) : (
+              <span className="faint">{row.modes ? "No Driver Station data in this log" : "Not read yet. Settings, Scan existing logs"}</span>
+            )}
+          </dd>
           <dt>Size</dt>
           <dd className="num">{bytes(row.sizeBytes)}</dd>
           <dt>Uploaded by</dt>

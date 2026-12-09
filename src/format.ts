@@ -1,5 +1,6 @@
 // Formatting for sizes, speeds, and times. Numbers render in Space Grotesk
 // with tabular figures (the `.num` class), so these return plain strings.
+import type { Modes } from "./api";
 
 export function bytes(n: number): string {
   if (!Number.isFinite(n) || n < 0) return "";
@@ -44,6 +45,37 @@ export function ago(iso: string | null | undefined, now = Date.now()): string {
   if (s < 3600) return `${Math.round(s / 60)} min ago`;
   if (s < 86400) return `${Math.round(s / 3600)} h ago`;
   return date(iso);
+}
+
+/** Seconds as a clock: 5:09, or 1:02:03 past an hour. */
+export function clock(secs: number): string {
+  const s = Math.max(0, Math.round(secs));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const ss = String(s % 60).padStart(2, "0");
+  return h ? `${h}:${String(m).padStart(2, "0")}:${ss}` : `${m}:${ss}`;
+}
+
+/** Seconds the robot was enabled, in any mode. */
+export const enabledSecs = (m: Modes) => m.auto + m.teleop + m.test;
+
+/** A log that has been read and had Driver Station data in it (all zero means it had none). */
+export function hasModes(m: Modes | null): m is Modes {
+  return !!m && m.disabled + enabledSecs(m) > 0;
+}
+
+/** "Auto 0:16 · Teleop 2:20", skipping a mode with no time in it. */
+export function modeBreakdown(m: Modes): string {
+  return (
+    [
+      ["Auto", m.auto],
+      ["Teleop", m.teleop],
+      ["Test", m.test],
+    ] as const
+  )
+    .filter(([, s]) => s > 0)
+    .map(([name, s]) => `${name} ${clock(s)}`)
+    .join(" · ");
 }
 
 export function controllerLabel(c: string): string {

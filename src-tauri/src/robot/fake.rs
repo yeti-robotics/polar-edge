@@ -233,11 +233,16 @@ impl LogSource for FakeConn {
 }
 
 /// A small but real WPILog: a header and a `/Battery/Voltage` double logged at
-/// 50 Hz for `seconds`. Layout from the WPILib DataLog spec (wpiutil
+/// 50 Hz for `seconds`, with Driver Station mode changes and a controller serial, as
+/// AdvantageKit logs them. Layout from the WPILib DataLog spec (wpiutil
 /// datalog.adoc): "WPILOG", version 1.0, then records of
 /// [header byte][entry id][payload size][timestamp us][payload].
+///
+/// Every fourth seed is a log where the robot sat disabled (enabled for 3 seconds);
+/// the rest run a 15 second auto and a 135 second teleop, cut short by the log's end.
+/// The serial is one of three, by seed.
 pub fn demo_wpilog(seconds: u32, seed: u32) -> Vec<u8> {
-    let mut out = Vec::with_capacity(32 + seconds as usize * 50 * 25);
+    let mut out = Vec::with_capacity(512 + seconds as usize * 50 * 25);
     out.extend_from_slice(b"WPILOG");
     out.extend_from_slice(&0x0100u16.to_le_bytes());
     let extra = b"Flash Freeze demo";
@@ -251,18 +256,44 @@ pub fn demo_wpilog(seconds: u32, seed: u32) -> Vec<u8> {
         out.extend_from_slice(&ts.to_le_bytes());
         out.extend_from_slice(payload);
     };
-    // Control record (entry 0), type 0 = start: entry 1, name, type, metadata.
-    let mut start = vec![0u8];
-    start.extend_from_slice(&1u32.to_le_bytes());
-    for s in ["/Battery/Voltage", "double", ""] {
-        start.extend_from_slice(&(s.len() as u32).to_le_bytes());
-        start.extend_from_slice(s.as_bytes());
+    // Control records (entry 0), type 0 = start: entry id, name, type, metadata.
+    let entries: [(u32, &str, &str); 5] = [
+        (1, "/Battery/Voltage", "double"),
+        (2, "/DriverStation/Enabled", "boolean"),
+        (3, "/DriverStation/Autonomous", "boolean"),
+        (4, "/DriverStation/Test", "boolean"),
+        (5, "/SystemStats/SerialNumber", "string"),
+    ];
+    for (id, name, ty) in entries {
+        let mut start = vec![0u8];
+        start.extend_from_slice(&id.to_le_bytes());
+        for s in [name, ty, ""] {
+            start.extend_from_slice(&(s.len() as u32).to_le_bytes());
+            start.extend_from_slice(s.as_bytes());
+        }
+        record(0, 0, &start);
     }
-    record(0, 0, &start);
+    record(5, 0, ["03260A73", "0319C2D4", "03260B11"][(seed % 3) as usize].as_bytes());
+    // (time in microseconds, entry, on) in time order.
+    let sec = |s: f64| (s.min(seconds as f64) * 1e6) as u64;
+    let mut changes: Vec<(u64, u32, bool)> = vec![(0, 2, false), (0, 3, false), (0, 4, false)];
+    if seed.is_multiple_of(4) {
+        changes.extend([(sec(20.0), 2, true), (sec(23.0), 2, false)]);
+    } else {
+        let start = 10.0 + ((seed * 7) % 50) as f64;
+        changes.extend([(sec(start), 3, true), (sec(start), 2, true), (sec(start + 15.0), 3, false), (sec(start + 150.0), 2, false)]);
+    }
+    let mut next_change = 0;
     for i in 0..seconds * 50 {
+        let ts = (i as u64) * 20_000;
+        while next_change < changes.len() && changes[next_change].1 > 0 && changes[next_change].0 <= ts {
+            let (at, entry, on) = changes[next_change];
+            record(entry, at, &[on as u8]);
+            next_change += 1;
+        }
         let t = i as f64 / 50.0;
         let v = 12.4 - 0.6 * ((t * 0.7 + seed as f64).sin()).abs() - if i % 400 < 20 { 2.5 } else { 0.0 };
-        record(1, (i as u64) * 20_000, &v.to_le_bytes());
+        record(1, ts, &v.to_le_bytes());
     }
     out
 }
@@ -273,11 +304,17 @@ mod tests {
     use crate::robot::profiles::{default_profile, HostOs};
 
     #[test]
-    fn demo_log_has_a_valid_header() {
-        let b = demo_wpilog(2, 1);
+    fn demo_log_has_a_valid_header_and_reads_back() {
+        let b = demo_wpilog(300, 1);
         assert_eq!(&b[..6], b"WPILOG");
         assert_eq!(u16::from_le_bytes([b[6], b[7]]), 0x0100);
-        assert_eq!(b.len(), 6 + 2 + 4 + 17 + (1 + 4 + 4 + 8 + 1 + 4 * 4 + 16 + 6) + 100 * 25);
+        let a = crate::wpilog::analyze_reader(&b[..]).unwrap();
+        assert_eq!((a.modes.auto, a.modes.teleop), (15, 135));
+        assert!((a.modes.disabled + a.modes.enabled()).abs_diff(300) <= 1, "{:?}", a.modes);
+        assert_eq!(a.serial.as_deref(), Some("0319C2D4"));
+        // Every fourth log sat disabled.
+        let sat = crate::wpilog::analyze_reader(&demo_wpilog(1300, 104)[..]).unwrap();
+        assert_eq!((sat.modes.enabled(), sat.serial.as_deref()), (3, Some("03260B11")));
     }
 
     #[tokio::test]

@@ -231,6 +231,43 @@ fn match_label(m: &str) -> Option<(String, Option<u32>)> {
     Some((label, segment))
 }
 
+/// Seconds the robot spent in each Driver Station mode, read from inside the log.
+/// All zero means the log has no Driver Station data.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct Modes {
+    pub disabled: u32,
+    pub auto: u32,
+    pub teleop: u32,
+    pub test: u32,
+}
+
+impl Modes {
+    /// Time the robot was enabled in any mode.
+    pub fn enabled(&self) -> u32 {
+        self.auto.saturating_add(self.teleop).saturating_add(self.test)
+    }
+
+    /// `disabled,auto,teleop,test` in seconds: short enough for one Drive property.
+    pub fn encode(&self) -> String {
+        format!("{},{},{},{}", self.disabled, self.auto, self.teleop, self.test)
+    }
+
+    pub fn decode(s: &str) -> Option<Self> {
+        let mut it = s.split(',').map(|n| n.trim().parse::<u32>());
+        let m = Modes { disabled: it.next()?.ok()?, auto: it.next()?.ok()?, teleop: it.next()?.ok()?, test: it.next()?.ok()? };
+        it.next().is_none().then_some(m)
+    }
+}
+
+/// A controller serial number as logged by the robot code: trimmed, upper case,
+/// printable ASCII with no spaces. `None` if nothing sensible is left.
+pub fn clean_serial(s: &str) -> Option<String> {
+    let s = s.trim().trim_matches('\0');
+    (!s.is_empty() && s.len() <= MAX_SERIAL_LEN && s.chars().all(|c| c.is_ascii_graphic())).then(|| s.to_ascii_uppercase())
+}
+
+pub const MAX_SERIAL_LEN: usize = 64;
+
 /// Everything the catalog knows about one log besides its Drive identity.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -245,6 +282,12 @@ pub struct LogMeta {
     pub source: Source,
     pub uploader_email: Option<String>,
     pub uploader_name: Option<String>,
+    /// From inside the log. `None` until the log has been read.
+    #[serde(default)]
+    pub modes: Option<Modes>,
+    /// The roboRIO or Systemcore serial number, when the robot code logs it.
+    #[serde(default)]
+    pub serial: Option<String>,
 }
 
 /// appProperties keys. Short on purpose: Drive counts key plus value against 124 bytes.
@@ -260,6 +303,9 @@ pub mod props {
     pub const MD5: &str = "ffMd5";
     pub const BY: &str = "ffBy";
     pub const BY_NAME: &str = "ffByName";
+    /// Seconds per Driver Station mode, `disabled,auto,teleop,test`. Present once the log was read.
+    pub const MODES: &str = "ffModes";
+    pub const SERIAL: &str = "ffSerial";
     /// The upload job id, so a crashed upload finds the file it already created.
     pub const JOB: &str = "ffJob";
     /// Tags are comma separated and spread over `ffTags`, `ffTags2` .. `ffTags8`.
@@ -376,6 +422,8 @@ impl LogMeta {
             source: get(props::SOURCE).and_then(|s| Source::parse(&s)).unwrap_or(Source::Manual),
             uploader_email: get(props::BY).or_else(|| f.last_modifier_email.clone()),
             uploader_name: get(props::BY_NAME).or_else(|| f.last_modifier_name.clone()),
+            modes: get(props::MODES).and_then(|m| Modes::decode(&m)),
+            serial: get(props::SERIAL).and_then(|s| clean_serial(&s)),
         }
     }
 
@@ -425,6 +473,8 @@ impl LogMeta {
             (props::TIME, opt(props::TIME, &self.log_time_utc)),
             (props::BY, opt(props::BY, &self.uploader_email)),
             (props::BY_NAME, opt(props::BY_NAME, &self.uploader_name)),
+            (props::MODES, self.modes.map(|m| m.encode())),
+            (props::SERIAL, opt(props::SERIAL, &self.serial)),
         ]
     }
 
@@ -597,6 +647,8 @@ mod tests {
             source: Source::Robot,
             uploader_email: Some("casey@team.org".into()),
             uploader_name: Some("Casey".into()),
+            modes: Some(Modes { disabled: 1200, auto: 15, teleop: 135, test: 0 }),
+            serial: Some("03260A73".into()),
         };
         let f = RemoteFile {
             id: "f1".into(),
@@ -636,6 +688,41 @@ mod tests {
         let patch = old.patch_to(&cleared);
         assert_eq!(patch.app_properties.get(props::EVENT), Some(&None), "cleared fields are deleted in Drive");
         assert_eq!(patch.app_properties.get(props::TAGS), Some(&None));
+    }
+
+    #[test]
+    fn mode_times_and_serial_ride_along_and_patch_by_themselves() {
+        let old = LogMeta { event: Some("NCWAK".into()), ..Default::default() };
+        let read = LogMeta {
+            modes: Some(Modes { disabled: 1200, auto: 15, teleop: 135, test: 0 }),
+            serial: Some("03260A73".into()),
+            ..old.clone()
+        };
+        let patch = old.patch_to(&read);
+        assert_eq!(patch.app_properties.len(), 2, "{:?}", patch.app_properties);
+        assert_eq!(patch.app_properties.get(props::MODES), Some(&Some("1200,15,135,0".into())));
+        assert_eq!(patch.app_properties.get(props::SERIAL), Some(&Some("03260A73".into())));
+        assert!(read.patch_to(&read).app_properties.is_empty());
+        // A log nobody has read has no modes (not "zero seconds").
+        assert_eq!(LogMeta::default().to_properties("m", "j").get(props::MODES), None);
+    }
+
+    #[test]
+    fn modes_encode_and_decode() {
+        let m = Modes { disabled: 309, auto: 16, teleop: 140, test: 2 };
+        assert_eq!(Modes::decode(&m.encode()), Some(m));
+        assert_eq!(m.enabled(), 158);
+        for bad in ["", "1,2,3", "1,2,3,4,5", "a,b,c,d", "1,2,3,-4"] {
+            assert_eq!(Modes::decode(bad), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn serials_are_tidied() {
+        assert_eq!(clean_serial(" 03260a73\0\0").as_deref(), Some("03260A73"));
+        assert_eq!(clean_serial("   "), None);
+        assert_eq!(clean_serial("caf\u{e9}"), None, "printable ASCII only");
+        assert_eq!(clean_serial(&"9".repeat(65)), None);
     }
 
     #[test]

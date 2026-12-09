@@ -13,7 +13,7 @@ use crate::drive::http::BrowseFolder;
 use crate::error::{Error, Result};
 use crate::index::{Facets, LogFilter, LogRow, QueryResult};
 use crate::queue::JobState;
-use crate::sync::MetaEdit;
+use crate::sync::{MetaEdit, TagSummary};
 
 #[derive(Serialize, Default)]
 #[serde(rename_all = "camelCase")]
@@ -279,6 +279,27 @@ pub async fn edit_log(app: AppHandle, state: State<'_, AppState>, id: String, ed
     let row = state.check_expired(&app, r).await?;
     let _ = app.emit("catalog-changed", ());
     Ok(row)
+}
+
+/// Every log id the filter matches, not just the page the list has loaded.
+#[tauri::command]
+pub async fn log_ids(state: State<'_, AppState>, filter: LogFilter) -> Result<Vec<String>> {
+    let lib = state.library().await?;
+    lib.index.log_ids(&filter)
+}
+
+/// Add tags to many logs at once. Each log keeps the tags it already has.
+#[tauri::command]
+pub async fn tag_logs(app: AppHandle, state: State<'_, AppState>, ids: Vec<String>, tags: Vec<String>) -> Result<TagSummary> {
+    // The UI sends ids it got from the catalog; cap the batch anyway.
+    if ids.len() > 20_000 {
+        return Err(Error::Config("That's too many logs to tag at once.".into()));
+    }
+    let lib = state.library().await?;
+    let r = lib.add_tags(&ids, &tags).await;
+    let summary = state.check_expired(&app, r).await?;
+    let _ = app.emit("catalog-changed", ());
+    Ok(summary)
 }
 
 /// Move a log to Drive's trash (only when Drive allows this user to).

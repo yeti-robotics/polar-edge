@@ -7,6 +7,7 @@ pub mod advantagescope;
 pub mod commands;
 pub mod config;
 pub mod demo;
+pub mod insight_ops;
 pub mod logging;
 pub mod loops;
 pub mod queue_ops;
@@ -30,8 +31,9 @@ use crate::logmeta::Controller;
 use crate::queue::runner::{self, AppLibrary};
 use crate::queue::Queue;
 use crate::robot::RobotEnv;
+use crate::robotmap::RobotMap;
 use crate::sources::watcher::DsWatch;
-use crate::sync::Library;
+use crate::sync::{Library, ScanStatus};
 use config::AppConfig;
 
 /// What the status bar says about the robot.
@@ -81,6 +83,11 @@ pub struct AppState {
     pub ds: Mutex<DsWatch>,
     /// The last robot listing, for the Robot view.
     pub robot_files: Mutex<Vec<crate::robot::pull::RobotLog>>,
+    /// Reading the inside of logs already in Drive (Settings, Scan existing logs).
+    pub scan: Mutex<ScanStatus>,
+    pub scan_stop: AtomicBool,
+    /// The team's robot names as last read from Drive: (logs folder, when, names).
+    pub robot_map: Mutex<Option<(String, std::time::Instant, RobotMap)>>,
 }
 
 /// Where the log file and crash reports go.
@@ -124,6 +131,9 @@ impl AppState {
             robot_wake: Default::default(),
             ds: Mutex::new(DsWatch::default()),
             robot_files: Mutex::new(Vec::new()),
+            scan: Mutex::new(ScanStatus::default()),
+            scan_stop: AtomicBool::new(false),
+            robot_map: Mutex::new(None),
         }
     }
 
@@ -375,6 +385,8 @@ pub fn run() {
             commands::catalog_facets,
             commands::get_log,
             commands::edit_log,
+            commands::log_ids,
+            commands::tag_logs,
             commands::trash_log,
             commands::open_log,
             commands::reveal_log,
@@ -400,6 +412,11 @@ pub fn run() {
             queue_ops::import_paths,
             queue_ops::usb_volumes,
             queue_ops::ds_folders,
+            insight_ops::scan_status,
+            insight_ops::start_scan,
+            insight_ops::stop_scan,
+            insight_ops::get_robot_map,
+            insight_ops::save_robot_map,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Flash Freeze");

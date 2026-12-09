@@ -180,6 +180,10 @@ pub trait DriveApi: Send + Sync {
     /// Stream the current content of a file to `dest` (written in place; callers stage it).
     async fn download_file(&self, file_id: &str, dest: &Path) -> Result<()>;
     async fn create_folder(&self, parent_id: &str, name: &str) -> Result<RemoteFile>;
+    /// A small plain-text file (settings the team shares), made in one request.
+    async fn create_text_file(&self, parent_id: &str, name: &str, text: &str) -> Result<RemoteFile>;
+    /// Replace the content of a text file made by `create_text_file`.
+    async fn update_text_file(&self, file_id: &str, text: &str) -> Result<RemoteFile>;
     /// Open a resumable upload session for a new file of `size` bytes. Returns the session URI.
     async fn begin_upload(&self, meta: &NewFile, size: u64) -> Result<String>;
     /// Ask the server how far a session got.
@@ -234,6 +238,12 @@ impl DriveApi for Backend {
     }
     async fn create_folder(&self, parent_id: &str, name: &str) -> Result<RemoteFile> {
         delegate!(self, d => d.create_folder(parent_id, name).await)
+    }
+    async fn create_text_file(&self, parent_id: &str, name: &str, text: &str) -> Result<RemoteFile> {
+        delegate!(self, d => d.create_text_file(parent_id, name, text).await)
+    }
+    async fn update_text_file(&self, file_id: &str, text: &str) -> Result<RemoteFile> {
+        delegate!(self, d => d.update_text_file(file_id, text).await)
     }
     async fn begin_upload(&self, meta: &NewFile, size: u64) -> Result<String> {
         delegate!(self, d => d.begin_upload(meta, size).await)

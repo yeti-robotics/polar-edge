@@ -12,7 +12,9 @@ pub mod index;
 pub mod logmeta;
 pub mod queue;
 pub mod robot;
+pub mod robotmap;
 pub mod sources;
 pub mod sync;
+pub mod wpilog;
 
 pub use app::run;

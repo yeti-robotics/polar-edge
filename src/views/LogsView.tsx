@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ArrowDown, ArrowUp, FolderInput, RefreshCw, Search, X } from "lucide-react";
+import { ArrowDown, ArrowUp, FolderInput, RefreshCw, Search, SlidersHorizontal, X } from "lucide-react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import { api, errorText, Facets, LogFilter, LogRow, on, SortKey } from "../api";
+import { api, errorText, Facets, LogFilter, LogRow, on, RobotEntry, SortKey, TagSummary } from "../api";
 import { PageHeader } from "../components/PageHeader";
 import type { ToastApi } from "../components/Toasts";
-import { bytes, controllerLabel, date, kindLabel, plural } from "../format";
+import { bytes, clock, controllerLabel, date, enabledSecs, hasModes, kindLabel, modeBreakdown, plural } from "../format";
 import { LogDrawer } from "./LogDrawer";
 import { Mascot } from "../components/Brand";
 import { Primary } from "../components/Primary";
@@ -18,6 +18,9 @@ const columns: { key: SortKey | null; label: string; cls: string }[] = [
   { key: "event", label: "Event", cls: "c-event" },
   { key: "match", label: "Match", cls: "c-match" },
   { key: "time", label: "Date", cls: "c-date" },
+  { key: null, label: "Robot", cls: "c-robot" },
+  { key: "disabled", label: "Disabled", cls: "c-off" },
+  { key: "enabled", label: "Enabled", cls: "c-on" },
   { key: "size", label: "Size", cls: "c-size" },
   { key: "uploader", label: "Uploader", cls: "c-uploader" },
   { key: null, label: "Tags", cls: "c-tags" },
@@ -25,6 +28,15 @@ const columns: { key: SortKey | null; label: string; cls: string }[] = [
 ];
 
 const emptyFilter: LogFilter = { sort: "time", desc: true };
+
+/** What the robot was doing, by how long it was enabled (auto, teleop or test). */
+const activities: { value: string; label: string; patch: Pick<LogFilter, "enabledMin" | "enabledMax"> }[] = [
+  { value: "any", label: "Any activity", patch: {} },
+  { value: "idle", label: "Sat disabled (under 30 s on)", patch: { enabledMax: 30 } },
+  { value: "drove", label: "Drove (30 s or more)", patch: { enabledMin: 30 } },
+  { value: "drove2", label: "Drove 2+ min", patch: { enabledMin: 120 } },
+  { value: "drove5", label: "Drove 5+ min", patch: { enabledMin: 300 } },
+];
 
 function isTyping(e: KeyboardEvent) {
   const t = e.target as HTMLElement | null;
@@ -38,17 +50,34 @@ export function LogsView({ toasts, onView }: { toasts: ToastApi; onView: (v: "ro
   const [total, setTotal] = useState(0);
   const [catalogSize, setCatalogSize] = useState<number | null>(null);
   const [elapsed, setElapsed] = useState(0);
-  const [facets, setFacets] = useState<Facets>({ events: [], tags: [], uploaders: [] });
+  const [facets, setFacets] = useState<Facets>({ events: [], tags: [], uploaders: [], serials: [] });
   const [selected, setSelected] = useState<string | null>(null);
+  // Logs ticked for a bulk action. Separate from `selected`, the one log open in the drawer.
+  const [checked, setChecked] = useState<Set<string>>(() => new Set());
+  const lastTicked = useRef(-1);
+  const pickSeq = useRef(0);
+  const [picking, setPicking] = useState(false);
+  const [tagText, setTagText] = useState("");
+  const [tagging, setTagging] = useState(false);
   const [scrollTop, setScrollTop] = useState(0);
   const [viewH, setViewH] = useState(600);
   const [error, setError] = useState<string | null>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
+  const filterDialog = useRef<HTMLDialogElement>(null);
   const loading = useRef(false);
   const seq = useRef(0);
 
   const effective = useMemo(() => ({ ...filter, text: text.trim() || undefined }), [filter, text]);
+
+  // Ticks mean "these logs, as filtered". Change what's shown and they go, so a
+  // bulk tag can never reach a log that isn't on screen. Sorting keeps them.
+  const matchKey = JSON.stringify({ ...effective, sort: undefined, desc: undefined });
+  useEffect(() => {
+    pickSeq.current++;
+    lastTicked.current = -1;
+    setChecked((c) => (c.size ? new Set() : c));
+  }, [matchKey]);
 
   const load = useCallback(async (f: LogFilter, keepScroll = false) => {
     const mine = ++seq.current;
@@ -77,14 +106,28 @@ export function LogsView({ toasts, onView }: { toasts: ToastApi; onView: (v: "ro
   }, []);
   useEffect(loadFacets, [loadFacets]);
 
+  // Which robot a serial number is. Kept in Drive, so this is a short-lived cache
+  // on the Rust side; asking again after a sync is cheap.
+  const [robots, setRobots] = useState<RobotEntry[]>([]);
+  const loadRobots = useCallback(() => {
+    api.robotMap().then((m) => setRobots(m.robots)).catch(() => {});
+  }, []);
+  useEffect(loadRobots, [loadRobots]);
+  useEffect(() => {
+    const un = on("robots-changed", loadRobots);
+    return () => void un.then((f) => f());
+  }, [loadRobots]);
+  const robotNames = useMemo(() => new Map(robots.map((r) => [r.serial, r.name])), [robots]);
+
   // Teammates' uploads and edits arrive through the change feed.
   useEffect(() => {
     const un = on("catalog-changed", () => {
       void load(effective, true);
       loadFacets();
+      loadRobots();
     });
     return () => void un.then((f) => f());
-  }, [effective, load, loadFacets]);
+  }, [effective, load, loadFacets, loadRobots]);
 
   const loadMore = useCallback(async () => {
     if (loading.current || rows.length >= total) return;
@@ -155,20 +198,25 @@ export function LogsView({ toasts, onView }: { toasts: ToastApi; onView: (v: "ro
   // ref updated before paint. Re-registering it per render left a window where
   // a key press after filtering hit the old handler with the old rows, and
   // selected a row that was no longer listed (seen on slow CI Macs).
-  const keyState = useRef({ rows, selIndex, selRow, selected, loadMore, openSelected });
+  const keyState = useRef({ rows, selIndex, selRow, selected, loadMore, openSelected, ticked: 0 });
   useLayoutEffect(() => {
-    keyState.current = { rows, selIndex, selRow, selected, loadMore, openSelected };
+    keyState.current = { rows, selIndex, selRow, selected, loadMore, openSelected, ticked: checked.size };
   });
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const { rows, selIndex, selRow, selected, loadMore, openSelected } = keyState.current;
-      if (e.key === "/" && !isTyping(e)) {
+      const { rows, selIndex, selRow, selected, loadMore, openSelected, ticked } = keyState.current;
+      if ((e.key.toLowerCase() === "k" && (e.metaKey || e.ctrlKey)) || (e.key === "/" && !isTyping(e))) {
         e.preventDefault();
-        searchRef.current?.focus();
+        if (!filterDialog.current?.open) searchRef.current?.focus();
         return;
       }
+      if (filterDialog.current?.open) return;
       if (e.key === "Escape" && selected && !isTyping(e)) {
         setSelected(null);
+        return;
+      }
+      if (e.key === "Escape" && ticked && !isTyping(e)) {
+        setChecked(new Set());
         return;
       }
       if (isTyping(e)) return;
@@ -188,8 +236,63 @@ export function LogsView({ toasts, onView }: { toasts: ToastApi; onView: (v: "ro
     return () => window.removeEventListener("keydown", onKey);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const toggleTick = (idx: number, range: boolean) => {
+    const id = rows[idx]?.id;
+    if (!id) return;
+    const anchor = lastTicked.current;
+    lastTicked.current = idx;
+    setChecked((prev) => {
+      const next = new Set(prev);
+      const on = !prev.has(id);
+      // Shift-click ticks (or unticks) everything between this row and the last one clicked.
+      const [from, to] = range && anchor >= 0 ? [Math.min(anchor, idx), Math.max(anchor, idx)] : [idx, idx];
+      for (let i = from; i <= to; i++) {
+        const rid = rows[i]?.id;
+        if (rid) on ? next.add(rid) : next.delete(rid);
+      }
+      return next;
+    });
+  };
+
+  // Everything the filters match, including rows the list hasn't scrolled to yet.
+  const tickAll = async () => {
+    const mine = ++pickSeq.current;
+    setPicking(true);
+    try {
+      const ids = await api.logIds(effective);
+      if (mine === pickSeq.current) setChecked(new Set(ids));
+    } catch (e) {
+      toasts.error(errorText(e));
+    } finally {
+      if (mine === pickSeq.current) setPicking(false);
+    }
+  };
+  const untickAll = () => {
+    pickSeq.current++;
+    setPicking(false);
+    lastTicked.current = -1;
+    setChecked(new Set());
+  };
+
+  const tagTicked = async () => {
+    const tags = tagText.split(",").map((t) => t.trim()).filter(Boolean);
+    if (!tags.length || !checked.size || tagging) return;
+    setTagging(true);
+    try {
+      const s = await api.tagLogs([...checked], tags);
+      const text = tagSummary(s, tags);
+      if (s.failed) toasts.error(text);
+      else toasts.done(text);
+      setTagText("");
+    } catch (e) {
+      toasts.error(errorText(e));
+    } finally {
+      setTagging(false);
+    }
+  };
+
   const setSort = (key: SortKey) =>
-    setFilter((f) => ({ ...f, sort: key, desc: f.sort === key ? !f.desc : key === "time" || key === "size" }));
+    setFilter((f) => ({ ...f, sort: key, desc: f.sort === key ? !f.desc : key === "time" || key === "size" || key === "enabled" || key === "disabled" }));
   const set = (patch: Partial<LogFilter>) => setFilter((f) => ({ ...f, ...patch }));
   const [datePreset, setDatePreset] = useState("any");
   const pickDates = (v: string) => {
@@ -200,11 +303,33 @@ export function LogsView({ toasts, onView }: { toasts: ToastApi; onView: (v: "ro
     else if (v === "7" || v === "30") set({ dateFrom: daysAgo(Number(v)), dateTo: undefined });
     else if (v === "year") set({ dateFrom: `${new Date().getFullYear()}-01-01`, dateTo: undefined });
   };
-  const filtered = !!(text || filter.event || filter.kind || filter.controller || filter.tag || filter.uploader || filter.dateFrom || filter.dateTo);
+  const [activity, setActivity] = useState("any");
+  const pickActivity = (v: string) => {
+    setActivity(v);
+    set({ enabledMin: undefined, enabledMax: undefined, ...(activities.find((a) => a.value === v)?.patch ?? {}) });
+  };
+  const filtered = !!(
+    text ||
+    filter.event ||
+    filter.kind ||
+    filter.tag ||
+    filter.uploader ||
+    filter.serial ||
+    filter.dateFrom ||
+    filter.dateTo ||
+    filter.enabledMin !== undefined ||
+    filter.enabledMax !== undefined
+  );
+  const filterCount = [filter.event, filter.kind, filter.serial, filter.tag, filter.uploader, activity !== "any", datePreset !== "any"].filter(Boolean).length;
+  const clearFilters = () => {
+    setDatePreset("any");
+    setActivity("any");
+    setFilter((f) => ({ sort: f.sort, desc: f.desc }));
+  };
+
   const clearAll = () => {
     setText("");
-    setDatePreset("any");
-    setFilter((f) => ({ sort: f.sort, desc: f.desc }));
+    clearFilters();
   };
 
   const importFolder = async () => {
@@ -260,13 +385,27 @@ export function LogsView({ toasts, onView }: { toasts: ToastApi; onView: (v: "ro
         }
       />
       <div className="filters" role="search">
-        <label className="search">
+        <label className="log-search-trigger">
           <Search size={16} aria-hidden="true" />
           <span className="sr-only">Search logs</span>
-          <input ref={searchRef} className="input" placeholder="Search logs" value={text} onChange={(e) => setText(e.target.value)} />
-          <kbd className="kbd" aria-hidden="true">/</kbd>
+          <input ref={searchRef} type="search" placeholder="Search logs" value={text} onChange={(e) => setText(e.target.value)} />
+          <kbd aria-hidden="true">⌘ K</kbd>
         </label>
-        <select className={`select ${filter.event ? "is-set" : ""}`} aria-label="Event" value={filter.event ?? ""} onChange={(e) => set({ event: e.target.value || undefined })}>
+        <button className="btn log-filter-trigger" onClick={() => filterDialog.current?.showModal()}>
+          <SlidersHorizontal size={16} aria-hidden="true" /> Filters
+          {filterCount > 0 && <span className="log-filter-count" aria-label={`${filterCount} active filters`}>{filterCount}</span>}
+        </button>
+        {filtered && <button className="btn btn--quiet btn--small" onClick={clearAll}><X size={14} aria-hidden="true" /> Clear</button>}
+      </div>
+
+      <dialog ref={filterDialog} className="log-dialog log-filter-dialog" aria-labelledby="log-filter-title">
+        <div className="log-dialog__head">
+          <div><h2 id="log-filter-title">Filters</h2><p>Refine the logs shown in your catalog.</p></div>
+          <button className="btn btn--icon" aria-label="Close filters" onClick={() => filterDialog.current?.close()}><X size={16} aria-hidden="true" /></button>
+        </div>
+        <div className="log-filter-fields">
+        <label className="filter-field"><span>Event</span>
+<select className={`select ${filter.event ? "is-set" : ""}`} aria-label="Event" value={filter.event ?? ""} onChange={(e) => set({ event: e.target.value || undefined })}>
           <option value="">All events</option>
           {facets.events.map((f) => (
             <option key={f.value} value={f.value}>
@@ -274,18 +413,36 @@ export function LogsView({ toasts, onView }: { toasts: ToastApi; onView: (v: "ro
             </option>
           ))}
         </select>
-        <select className={`select ${filter.kind ? "is-set" : ""}`} aria-label="Type" value={filter.kind ?? ""} onChange={(e) => set({ kind: e.target.value || undefined })}>
+        </label>
+        <label className="filter-field"><span>Type</span>
+<select className={`select ${filter.kind ? "is-set" : ""}`} aria-label="Type" value={filter.kind ?? ""} onChange={(e) => set({ kind: e.target.value || undefined })}>
           <option value="">Any type</option>
           <option value="match">Matches</option>
           <option value="practice">Practice</option>
           <option value="unknown">Needs info</option>
         </select>
-        <select className={`select ${filter.controller ? "is-set" : ""}`} aria-label="Control system" value={filter.controller ?? ""} onChange={(e) => set({ controller: e.target.value || undefined })}>
+        </label>
+        <label className="filter-field"><span>Robot</span>
+<select className={`select ${filter.serial ? "is-set" : ""}`} aria-label="Robot" value={filter.serial ?? ""} onChange={(e) => set({ serial: e.target.value || undefined })}>
           <option value="">Any robot</option>
-          <option value="roborio">roboRIO</option>
-          <option value="systemcore">Systemcore</option>
+          {facets.serials.map((f) => (
+            <option key={f.value} value={f.value}>
+              {robotNames.get(f.value) ?? f.value} ({f.count})
+            </option>
+          ))}
         </select>
-        <select className={`select ${filter.tag ? "is-set" : ""}`} aria-label="Tag" value={filter.tag ?? ""} onChange={(e) => set({ tag: e.target.value || undefined })}>
+        </label>
+        <label className="filter-field"><span>Activity</span>
+<select className={`select ${activity !== "any" ? "is-set" : ""}`} aria-label="Activity" value={activity} onChange={(e) => pickActivity(e.target.value)}>
+          {activities.map((a) => (
+            <option key={a.value} value={a.value}>
+              {a.label}
+            </option>
+          ))}
+        </select>
+        </label>
+        <label className="filter-field"><span>Tag</span>
+<select className={`select ${filter.tag ? "is-set" : ""}`} aria-label="Tag" value={filter.tag ?? ""} onChange={(e) => set({ tag: e.target.value || undefined })}>
           <option value="">Any tag</option>
           {facets.tags.map((f) => (
             <option key={f.value} value={f.value}>
@@ -293,7 +450,9 @@ export function LogsView({ toasts, onView }: { toasts: ToastApi; onView: (v: "ro
             </option>
           ))}
         </select>
-        <select className={`select ${filter.uploader ? "is-set" : ""}`} aria-label="Uploader" value={filter.uploader ?? ""} onChange={(e) => set({ uploader: e.target.value || undefined })}>
+        </label>
+        <label className="filter-field"><span>Uploader</span>
+<select className={`select ${filter.uploader ? "is-set" : ""}`} aria-label="Uploader" value={filter.uploader ?? ""} onChange={(e) => set({ uploader: e.target.value || undefined })}>
           <option value="">Anyone</option>
           {facets.uploaders.map((f) => (
             <option key={f.value} value={f.value}>
@@ -301,13 +460,16 @@ export function LogsView({ toasts, onView }: { toasts: ToastApi; onView: (v: "ro
             </option>
           ))}
         </select>
-        <select className={`select ${datePreset !== "any" ? "is-set" : ""}`} aria-label="Dates" value={datePreset} onChange={(e) => pickDates(e.target.value)}>
+        </label>
+        <label className="filter-field"><span>Dates</span>
+<select className={`select ${datePreset !== "any" ? "is-set" : ""}`} aria-label="Dates" value={datePreset} onChange={(e) => pickDates(e.target.value)}>
           <option value="any">Any date</option>
           <option value="7">Last 7 days</option>
           <option value="30">Last 30 days</option>
           <option value="year">This year</option>
           <option value="custom">Pick dates</option>
         </select>
+        </label>
         {datePreset === "custom" && (
           <span className="date-range">
             <label>
@@ -323,19 +485,70 @@ export function LogsView({ toasts, onView }: { toasts: ToastApi; onView: (v: "ro
             </label>
           </span>
         )}
-        {filtered && (
-          <button className="btn btn--quiet btn--small" onClick={clearAll}>
-            <X size={14} aria-hidden="true" /> Clear
-          </button>
-        )}
-      </div>
+        </div>
+        <div className="log-dialog__actions">
+          <button className="btn btn--quiet" onClick={clearFilters} disabled={!filterCount}>Clear filters</button>
+          <button className="btn" onClick={() => filterDialog.current?.close()}>Done</button>
+        </div>
+      </dialog>
 
       {error && <div className="banner">Can't read the catalog: {error}</div>}
 
       <div className="logs__body">
       <div className="logs__main">
+      {checked.size > 0 && (
+        <div className="bulk" role="region" aria-label="Tag the selected logs">
+          <span className="bulk__count">
+            <span className="num">{checked.size.toLocaleString()}</span> selected
+          </span>
+          {checked.size < total && (
+            <button className="btn btn--quiet btn--small" onClick={() => void tickAll()} disabled={picking}>
+              Select all {total.toLocaleString()}
+            </button>
+          )}
+          <input
+            className="input bulk__field"
+            list="ff-bulk-tags"
+            placeholder="Tags to add, e.g. NCWAK, auto"
+            aria-label="Tags to add to the selected logs"
+            value={tagText}
+            disabled={tagging}
+            onChange={(e) => setTagText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                void tagTicked();
+              }
+            }}
+          />
+          <datalist id="ff-bulk-tags">
+            {facets.tags.map((f) => (
+              <option key={f.value} value={f.value} />
+            ))}
+          </datalist>
+          <Primary small disabled={tagging || !tagText.replace(/,/g, "").trim()} onClick={() => void tagTicked()}>
+            {tagging ? "Tagging" : "Add tags"}
+          </Primary>
+          <button className="btn btn--quiet btn--small" onClick={untickAll} disabled={tagging}>
+            Clear
+          </button>
+        </div>
+      )}
       <div className="grid" role="grid" aria-rowcount={total + 1} aria-label="Logs">
         <div className="grid__head" role="row" aria-rowindex={1}>
+          <div className="grid__th c-check" role="columnheader">
+            <input
+              type="checkbox"
+              ref={(el) => {
+                if (el) el.indeterminate = checked.size > 0 && checked.size < total;
+              }}
+              checked={total > 0 && checked.size >= total}
+              disabled={total === 0 || picking}
+              onChange={() => (checked.size ? untickAll() : void tickAll())}
+              aria-label={checked.size ? "Clear selection" : `Select all ${plural(total, "log")}${filtered ? " that match" : ""}`}
+              title={checked.size ? "Clear selection" : `Select all ${total.toLocaleString()}${filtered ? " that match" : ""}`}
+            />
+          </div>
           {columns.map((c) => {
             const active = c.key && filter.sort === c.key;
             return (
@@ -389,11 +602,22 @@ export function LogsView({ toasts, onView }: { toasts: ToastApi; onView: (v: "ro
                     role="row"
                     aria-rowindex={idx + 2}
                     aria-selected={r.id === selected}
-                    className="grid__row"
+                    className={`grid__row ${checked.has(r.id) ? "is-ticked" : ""}`}
                     style={{ transform: `translateY(${idx * ROW_H}px)` }}
                     onClick={() => setSelected(r.id === selected ? null : r.id)}
                     onDoubleClick={() => void openSelected(r)}
                   >
+                    <div
+                      role="gridcell"
+                      className="c-check"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        toggleTick(idx, e.shiftKey);
+                      }}
+                      onDoubleClick={(e) => e.stopPropagation()}
+                    >
+                      <input type="checkbox" checked={checked.has(r.id)} onChange={() => {}} aria-label={`Select ${r.name}`} />
+                    </div>
                     <div role="gridcell" className="c-name mono" title={r.name}>
                       {r.name}
                     </div>
@@ -405,6 +629,15 @@ export function LogsView({ toasts, onView }: { toasts: ToastApi; onView: (v: "ro
                     </div>
                     <div role="gridcell" className="c-date num">
                       {date(r.sortTime)}
+                    </div>
+                    <div role="gridcell" className="c-robot" title={r.serial ? `${robotNames.get(r.serial) ?? "Unnamed robot"}, serial ${r.serial}` : undefined}>
+                      {r.serial ? robotNames.get(r.serial) ?? <span className="faint mono">{r.serial}</span> : ""}
+                    </div>
+                    <div role="gridcell" className="c-off num" title={hasModes(r.modes) ? "Time the robot was disabled" : r.modes ? "No Driver Station data in this log" : "Not read yet: Settings, Scan existing logs"}>
+                      {hasModes(r.modes) ? clock(r.modes.disabled) : <span className="faint">&ndash;</span>}
+                    </div>
+                    <div role="gridcell" className="c-on num" title={hasModes(r.modes) ? `Enabled: ${modeBreakdown(r.modes) || "no time"}` : undefined}>
+                      {hasModes(r.modes) ? clock(enabledSecs(r.modes)) : <span className="faint">&ndash;</span>}
                     </div>
                     <div role="gridcell" className="c-size num">
                       {bytes(r.sizeBytes)}
@@ -434,6 +667,7 @@ export function LogsView({ toasts, onView }: { toasts: ToastApi; onView: (v: "ro
       {selRow && (
         <LogDrawer
           row={selRow}
+          robotName={selRow.serial ? robotNames.get(selRow.serial) ?? null : null}
           facets={facets}
           toasts={toasts}
           onClose={() => setSelected(null)}
@@ -442,6 +676,12 @@ export function LogsView({ toasts, onView }: { toasts: ToastApi; onView: (v: "ro
           onReveal={() => void fetchLog(selRow, "reveal")}
           onSaved={(row) => setRows((rs) => rs.map((r) => (r.id === row.id ? row : r)))}
           onTrashed={() => {
+            setChecked((c) => {
+              if (!c.has(selRow.id)) return c;
+              const n = new Set(c);
+              n.delete(selRow.id);
+              return n;
+            });
             setSelected(null);
             void load(effective, true);
           }}
@@ -450,4 +690,16 @@ export function LogsView({ toasts, onView }: { toasts: ToastApi; onView: (v: "ro
       </div>
     </div>
   );
+}
+
+/** One line for the toast after a bulk tag: what changed, and what didn't and why. */
+function tagSummary(s: TagSummary, tags: string[]): string {
+  const label = tags.map((t) => `"${t}"`).join(", ");
+  const parts: string[] = [];
+  if (s.updated) parts.push(`Tagged ${plural(s.updated, "log")} ${label}. Teammates see it on their next sync.`);
+  else if (!s.failed && !s.notAllowed) parts.push(`Every one of those logs already had ${label}.`);
+  if (s.updated && s.unchanged) parts.push(`${s.unchanged} already had it.`);
+  if (s.notAllowed) parts.push(`${plural(s.notAllowed, "log")} skipped: Drive doesn't let you edit ${s.notAllowed === 1 ? "it" : "them"}.`);
+  if (s.failed) parts.push(`${s.failed} failed${s.firstError ? `: ${s.firstError}` : ""}.`);
+  return parts.join(" ");
 }

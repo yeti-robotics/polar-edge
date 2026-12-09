@@ -12,6 +12,7 @@ use crate::error::Result;
 use crate::index::Index;
 use crate::logmeta::{LogMeta, Source};
 use crate::robot::fake::{demo_wpilog, FakeRobots};
+use crate::robotmap::{RobotEntry, RobotMap};
 use crate::sync::Library;
 
 pub const ME: &str = "casey.rivera@demo.team";
@@ -86,6 +87,11 @@ pub async fn build(dir: &Path) -> Result<(Library<Backend>, FakeRobots)> {
         m.notes = s.notes.to_string();
         m.uploader_email = Some(by.to_string());
         m.uploader_name = None;
+        // The oldest three are left unread, so Settings has something to scan.
+        if i >= 3 {
+            let a = crate::wpilog::analyze_reader(&bytes[..]).unwrap_or_default();
+            (m.modes, m.serial) = (Some(a.modes), a.serial);
+        }
         let mut props = m.to_properties(&md5, &format!("demo-{i}"));
         props.remove("ffByName");
         let handle = drive.as_user(by);
@@ -94,6 +100,15 @@ pub async fn build(dir: &Path) -> Result<(Library<Backend>, FakeRobots)> {
             drive.restrict(&id);
         }
     }
+    // The team's robot names, as Settings keeps them. The third robot has no name yet.
+    let names = RobotMap {
+        robots: vec![
+            RobotEntry { serial: "03260A73".into(), name: "Hopper".into() },
+            RobotEntry { serial: "0319C2D4".into(), name: "Practice bot".into() },
+        ],
+    };
+    let dot = drive.seed_folder(&root, crate::sync::robots::META_DIR);
+    drive.seed_file(&dot, crate::sync::robots::ROBOTS_FILE, names.to_text().as_bytes(), BTreeMap::new(), None);
     drive.set_upload_speed(DEMO_UPLOAD_BPS);
 
     let robots = FakeRobots::new();
@@ -144,6 +159,9 @@ mod tests {
         let facets = lib.index.facets().unwrap();
         assert!(facets.events.iter().any(|e| e.value == "NCWAK"));
         assert!(facets.uploaders.len() >= 4);
+        assert_eq!(facets.serials.len(), 3, "three robots show up in the logs");
+        assert_eq!(lib.unread_counts().unwrap().readable, 3, "the oldest logs are left for the Scan button");
+        assert_eq!(lib.load_robot_map().await.unwrap().name_for("03260a73"), Some("Hopper"));
         let mine = lib.index.query(&crate::index::LogFilter { uploader: Some(ME.into()), ..Default::default() }).unwrap();
         assert!(mine.rows.iter().all(|r| r.can_trash && r.can_edit), "a content manager can trash");
         let locked = lib.index.query(&crate::index::LogFilter { uploader: Some(TEAMMATES[3].into()), ..Default::default() }).unwrap();

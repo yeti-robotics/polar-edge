@@ -510,6 +510,36 @@ impl DriveApi for HttpDrive {
         Ok(f.into())
     }
 
+    async fn create_text_file(&self, parent_id: &str, name: &str, text: &str) -> Result<RemoteFile> {
+        const BOUNDARY: &str = "ff-8c1d5e0a7b3f4a29";
+        let meta = json!({ "name": name, "parents": [parent_id], "mimeType": "text/plain" });
+        let body = format!(
+            "--{BOUNDARY}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n{meta}\r\n\
+             --{BOUNDARY}\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n{text}\r\n--{BOUNDARY}--"
+        );
+        let f: ApiFile = self
+            .json(|c| {
+                c.post(format!("{UPLOAD}/files"))
+                    .query(&[("uploadType", "multipart"), ("supportsAllDrives", "true"), ("fields", FILE_FIELDS)])
+                    .header("Content-Type", format!("multipart/related; boundary={BOUNDARY}"))
+                    .body(body.clone())
+            })
+            .await?;
+        Ok(f.into())
+    }
+
+    async fn update_text_file(&self, file_id: &str, text: &str) -> Result<RemoteFile> {
+        let f: ApiFile = self
+            .json(|c| {
+                c.patch(format!("{UPLOAD}/files/{file_id}"))
+                    .query(&[("uploadType", "media"), ("supportsAllDrives", "true"), ("fields", FILE_FIELDS)])
+                    .header("Content-Type", "text/plain; charset=UTF-8")
+                    .body(text.to_string())
+            })
+            .await?;
+        Ok(f.into())
+    }
+
     async fn begin_upload(&self, meta: &NewFile, size: u64) -> Result<String> {
         let url = format!("{UPLOAD}/files?uploadType=resumable&supportsAllDrives=true&fields={FILE_FIELDS}");
         let mut body = json!({ "name": meta.name, "parents": [meta.parent_id], "appProperties": meta.app_properties });

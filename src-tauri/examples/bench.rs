@@ -130,7 +130,7 @@ async fn main() {
             LogFilter {
                 text: Some("comms".into()),
                 kind: Some("match".into()),
-                controller: Some("roborio".into()),
+                enabled_min: Some(30),
                 tag: Some("auto".into()),
                 ..Default::default()
             },

@@ -15,6 +15,9 @@ import { SettingsView } from "./views/SettingsView";
 
 const views: View[] = ["logs", "robot", "queue", "settings"];
 
+/** The smoke driver clicks through the app once per run, however often the ready effect re-runs. */
+let smokeDriverStarted = false;
+
 function useTheme(theme: Status["theme"] | undefined) {
   useEffect(() => {
     const root = document.documentElement;
@@ -107,8 +110,13 @@ export default function App() {
     api
       .frontendReady()
       .then((smoke) => {
-        if (smoke) void import("./smokeDriver").then((m) => m.runSmokeUi(setView));
-        else
+        // `toasts` changes whenever one appears, which re-runs this effect: start the driver once.
+        if (smoke) {
+          if (!smokeDriverStarted) {
+            smokeDriverStarted = true;
+            void import("./smokeDriver").then((m) => m.runSmokeUi(setView));
+          }
+        } else
           api.takeNewCrashReport().then((p) => {
             if (p) toasts.info("Flash Freeze closed unexpectedly last time. A crash report is in the app logs.", { label: "Open logs", run: () => void api.openLogsFolder() });
           });

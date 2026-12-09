@@ -86,7 +86,7 @@
 
 /* The table: one white sheet with a tonal header band */
 .grid {
-  --cols: minmax(200px, 1fr) 88px 52px 100px 68px 112px 150px 96px;
+  --cols: 28px minmax(200px, 1fr) 88px 52px 100px 96px 76px 76px 68px 112px 150px 96px;
   flex: 1;
   min-height: 0;
   display: flex;
@@ -166,16 +166,75 @@
   font-weight: 400;
 }
 .c-size,
-.c-match {
+.c-match,
+.c-off,
+.c-on {
   text-align: right;
+}
+/* Time the robot sat disabled, then time it was enabled (the one you went looking for). */
+.c-off {
+  color: var(--ink-3);
+}
+.c-on {
+  font-weight: 600;
+}
+.grid__head .c-off,
+.grid__head .c-on {
+  display: flex;
+  justify-content: flex-end;
 }
 .c-tags {
   display: flex;
   gap: var(--s-1);
 }
-.logs.has-drawer .grid {
-  --cols: minmax(200px, 1fr) 88px 52px 100px;
+/* The tick column. The whole cell is the click target, so a miss by a few
+   pixels doesn't open the drawer instead. */
+.c-check {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  cursor: pointer;
 }
+.c-check input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--accent-ink);
+  cursor: pointer;
+}
+.grid__row.is-ticked {
+  background: var(--selected);
+}
+
+/* Appears when logs are ticked: add tags to all of them at once. */
+.bulk {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+  margin-bottom: var(--s-3);
+  padding: var(--s-2) var(--s-3);
+  background: var(--selected);
+  border-radius: var(--r-card);
+}
+.bulk__count {
+  font-weight: 700;
+  margin-right: var(--s-1);
+}
+.bulk .bulk__field {
+  flex: 1 1 220px;
+  max-width: 360px;
+  min-height: 30px;
+  height: 30px;
+  font-size: var(--text-row);
+  background-color: var(--card);
+}
+.logs.has-drawer .grid {
+  --cols: 28px minmax(200px, 1fr) 88px 52px 100px;
+}
+.logs.has-drawer .c-robot,
+.logs.has-drawer .c-off,
+.logs.has-drawer .c-on,
 .logs.has-drawer .c-size,
 .logs.has-drawer .c-uploader,
 .logs.has-drawer .c-tags,
@@ -225,6 +284,73 @@
 }
 .checksum {
   font-size: var(--text-sm);
+}
+/* Time in each Driver Station mode (the drawer) */
+.modes {
+  display: grid;
+  gap: var(--s-2);
+}
+.modes__bar {
+  display: flex;
+  gap: 2px;
+  height: 10px;
+  border-radius: var(--r-pill);
+  overflow: hidden;
+}
+.modes__seg {
+  min-width: 3px;
+}
+.modes__seg--disabled {
+  background: var(--track);
+}
+.modes__seg--auto {
+  background: var(--b4);
+}
+.modes__seg--teleop {
+  background: var(--b1);
+}
+.modes__seg--test {
+  background: var(--b7);
+}
+:root[data-theme="dark"] .modes__seg--disabled {
+  background: rgba(255, 255, 255, 0.16);
+}
+:root[data-theme="dark"] .modes__seg--auto {
+  background: var(--b7);
+}
+:root[data-theme="dark"] .modes__seg--teleop {
+  background: var(--b6);
+}
+:root[data-theme="dark"] .modes__seg--test {
+  background: var(--b4);
+}
+.modes__list {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-row);
+}
+.modes__list li {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+}
+.modes__list li .num {
+  margin-left: auto;
+}
+.modes__dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  flex: none;
+}
+.modes__total {
+  margin-top: 2px;
+  padding-top: 4px;
+  box-shadow: inset 0 1px 0 var(--hairline);
+  font-weight: 700;
 }
 .edit {
   display: grid;
@@ -544,11 +670,16 @@
   display: grid;
   align-content: start;
   gap: var(--s-6);
-  max-width: 820px;
 }
 .settings__section {
   display: grid;
   gap: var(--s-5);
+}
+.settings__section--inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
 }
 .settings__section p {
   margin: 0;
@@ -574,6 +705,26 @@
 .path-row {
   display: flex;
   gap: var(--s-2);
+}
+/* The serial number to robot name list in Settings */
+.robots {
+  display: grid;
+  gap: var(--s-2);
+}
+.robots__head,
+.robots__row {
+  display: grid;
+  grid-template-columns: minmax(120px, 1fr) minmax(160px, 1.4fr) 36px;
+  gap: var(--s-3);
+  align-items: start;
+}
+.robots__head {
+  font-size: var(--text-sm);
+  font-weight: 700;
+  color: var(--ink-3);
+}
+.robots__row .field {
+  gap: 2px;
 }
 .block {
   display: block;
@@ -717,7 +868,7 @@
 /* The window's minimum is 960 by 600. */
 @media (max-width: 1360px) {
   .grid {
-    --cols: minmax(200px, 1fr) 88px 52px 100px 68px 112px 96px;
+    --cols: 28px minmax(180px, 1fr) 88px 52px 100px 96px 76px 76px 68px 112px 96px;
   }
   .c-tags {
     display: none !important;
@@ -725,7 +876,7 @@
 }
 @media (max-width: 1180px) {
   .grid {
-    --cols: minmax(160px, 1fr) 88px 52px 100px 96px;
+    --cols: 28px minmax(160px, 1fr) 88px 52px 100px 96px 76px 76px 96px;
   }
   .c-size,
   .c-uploader {
@@ -745,4 +896,72 @@
   .connect__actions {
     justify-items: start;
   }
+}
+
+/* Compact catalog controls and their dialogs */
+.log-search-trigger {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  width: min(340px, 100%);
+  min-width: 0;
+  height: 40px;
+  padding: 0 var(--s-4);
+  border: 0;
+  border-radius: var(--r-pill);
+  background: var(--card);
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+.log-search-trigger:hover { background: var(--card-2); }
+.log-search-trigger input { min-width: 0; flex: 1; border: 0; outline: 0; background: transparent; color: var(--ink); font: inherit; }
+.log-search-trigger input::placeholder { color: var(--ink-3); }
+.log-search-trigger:focus-within { outline: 2px solid var(--ink-3); outline-offset: 2px; }
+.log-search-trigger svg { flex: none; color: var(--ink-3); }
+.log-search-trigger kbd {
+  margin-left: auto;
+  flex: none;
+  color: var(--ink-3);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
+.log-filter-trigger { gap: var(--s-2); }
+.log-filter-count {
+  display: grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 var(--s-1);
+  border-radius: var(--r-pill);
+  background: var(--selected);
+  font-size: var(--text-xs);
+}
+.log-dialog {
+  width: min(520px, calc(100% - 32px));
+  max-height: calc(100% - 32px);
+  padding: var(--s-6);
+  border: 0;
+  border-radius: var(--r-card);
+  background: var(--card);
+  color: var(--ink);
+  box-shadow: 0 16px 48px rgb(0 0 0 / 0.2);
+}
+.log-dialog::backdrop { background: rgb(0 0 0 / 0.35); }
+.log-dialog__head { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--s-4); margin-bottom: var(--s-5); }
+.log-dialog__head h2 { margin: 0; font-size: var(--text-lg); }
+.log-dialog__head p { margin: var(--s-1) 0 0; color: var(--ink-3); font-size: var(--text-sm); }
+.log-search-input { display: flex; align-items: center; gap: var(--s-3); padding: 0 var(--s-3); border-radius: var(--r-control); background: var(--fill); color: var(--ink-3); }
+.log-search-input .input { padding-left: 0; }
+.log-dialog__foot { display: flex; justify-content: space-between; gap: var(--s-3); margin-top: var(--s-4); color: var(--ink-3); font-size: var(--text-sm); }
+.log-filter-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-4); }
+.filter-field { display: grid; gap: var(--s-2); min-width: 0; font-size: var(--text-sm); font-weight: 600; }
+.log-filter-fields .date-range { grid-column: 1 / -1; }
+.log-filter-fields .date-range label { flex: 1; min-width: 0; }
+.log-filter-fields .date-range .input { width: 100%; background: var(--fill); }
+.log-dialog__actions { display: flex; justify-content: space-between; gap: var(--s-3); margin-top: var(--s-6); }
+@media (max-width: 480px) {
+  .log-search-trigger { flex: 1 1 180px; width: auto; }
+  .log-filter-fields { grid-template-columns: 1fr; }
+  .log-dialog__foot { flex-wrap: wrap; }
 }

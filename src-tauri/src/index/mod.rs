@@ -23,7 +23,12 @@ use crate::drive::RemoteFile;
 use crate::error::Result;
 use crate::logmeta::{is_log_file, LogMeta};
 
-const SCHEMA_VERSION: i64 = 1;
+const SCHEMA_VERSION: i64 = 2;
+
+/// Columns added to `logs` after the first release. A catalog made by an older
+/// version gets them added in place (the values are NULL until a log is read).
+const ADDED_COLUMNS: &[(&str, &str)] =
+    &[("serial", "TEXT"), ("mode_disabled", "INTEGER"), ("mode_auto", "INTEGER"), ("mode_teleop", "INTEGER"), ("mode_test", "INTEGER")];
 
 const SCHEMA: &str = r#"
 PRAGMA journal_mode = WAL;
@@ -59,6 +64,12 @@ CREATE TABLE IF NOT EXISTS logs (
     controller TEXT NOT NULL,
     source TEXT NOT NULL,
     web_link TEXT,
+    -- Read from inside the log; NULL until the log has been read.
+    serial TEXT,
+    mode_disabled INTEGER,
+    mode_auto INTEGER,
+    mode_teleop INTEGER,
+    mode_test INTEGER,
     -- Derived columns for fast filtering and sorting.
     sort_time TEXT NOT NULL,
     match_sort TEXT NOT NULL DEFAULT '',
@@ -124,6 +135,13 @@ impl Index {
 
     fn init(conn: Connection) -> Result<Self> {
         conn.execute_batch(SCHEMA)?;
+        let have: HashSet<String> =
+            conn.prepare("PRAGMA table_info(logs)")?.query_map([], |r| r.get::<_, String>(1))?.collect::<rusqlite::Result<_>>()?;
+        for (col, ty) in ADDED_COLUMNS {
+            if !have.contains(*col) {
+                conn.execute(&format!("ALTER TABLE logs ADD COLUMN {col} {ty}"), [])?;
+            }
+        }
         conn.busy_timeout(std::time::Duration::from_secs(5))?;
         let ix = Self { conn: Mutex::new(conn) };
         if ix.meta("schema_version")?.as_deref() != Some(&SCHEMA_VERSION.to_string()) {
@@ -161,13 +179,16 @@ impl Index {
             let mut log = tx.prepare_cached(
                 "INSERT INTO logs(drive_file_id, parent_id, name, size_bytes, md5, drive_created_time, modified_time,
                     log_time_utc, kind, event, match_label, tags, notes, uploader_name, uploader_email, can_trash,
-                    can_edit, controller, source, web_link, sort_time, match_sort, tags_norm, search)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24)
+                    can_edit, controller, source, web_link, sort_time, match_sort, tags_norm, search,
+                    serial, mode_disabled, mode_auto, mode_teleop, mode_test)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24,
+                    ?25, ?26, ?27, ?28, ?29)
                  ON CONFLICT(drive_file_id) DO UPDATE SET parent_id = ?2, name = ?3, size_bytes = ?4, md5 = ?5,
                     drive_created_time = ?6, modified_time = ?7, log_time_utc = ?8, kind = ?9, event = ?10,
                     match_label = ?11, tags = ?12, notes = ?13, uploader_name = ?14, uploader_email = ?15,
                     can_trash = ?16, can_edit = ?17, controller = ?18, source = ?19, web_link = ?20,
-                    sort_time = ?21, match_sort = ?22, tags_norm = ?23, search = ?24",
+                    sort_time = ?21, match_sort = ?22, tags_norm = ?23, search = ?24, serial = ?25, mode_disabled = ?26,
+                    mode_auto = ?27, mode_teleop = ?28, mode_test = ?29",
             )?;
             let mut drop_log = tx.prepare_cached("DELETE FROM logs WHERE drive_file_id = ?1")?;
             let mut drop_folder = tx.prepare_cached("DELETE FROM folders WHERE id = ?1")?;
@@ -218,6 +239,11 @@ impl Index {
                     match_sort_key(m.match_label.as_deref()),
                     tags_norm,
                     search,
+                    m.serial,
+                    m.modes.map(|x| x.disabled),
+                    m.modes.map(|x| x.auto),
+                    m.modes.map(|x| x.teleop),
+                    m.modes.map(|x| x.test),
                 ])?;
             }
             for id in removals {
@@ -286,6 +312,14 @@ impl Index {
         let conn = self.conn();
         let mut st = conn.prepare_cached(&format!("SELECT {} FROM logs WHERE name = ?1 AND size_bytes = ?2 LIMIT 1", query::COLUMNS))?;
         Ok(st.query_row(params![name, size as i64], query::row).optional()?)
+    }
+
+    /// Logs nobody has read the inside of yet, newest first: (id, you may edit it).
+    pub fn unscanned(&self) -> Result<Vec<(String, bool)>> {
+        let conn = self.conn();
+        let mut st = conn.prepare_cached("SELECT drive_file_id, can_edit FROM logs WHERE mode_disabled IS NULL ORDER BY sort_time DESC")?;
+        let rows = st.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)? != 0)))?.collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(rows)
     }
 
     pub fn log(&self, id: &str) -> Result<Option<LogRow>> {

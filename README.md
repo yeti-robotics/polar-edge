@@ -46,6 +46,8 @@ pnpm tauri build                                              # installers in sr
   - `index/`: the SQLite catalog (a rebuildable cache of Drive)
   - `sync/`: the crawl and change feed, metadata edits, trash
   - `logmeta.rs`: the WPILib filename parser and log metadata
+  - `wpilog.rs`: reads Driver Station mode times and the controller serial number out of a log
+  - `robotmap.rs`: the serial number to robot name list, kept in Drive as `.flash-freeze/robots.txt`
   - `queue/`: the upload journal, runner, and retry
   - `robot/`: roboRIO and Systemcore profiles, SFTP, fake robots, the pull flow
   - `sources/`: folder and USB import, the Driver Station watcher

@@ -27,6 +27,16 @@ function type(el: HTMLInputElement, value: string) {
   el.dispatchEvent(new Event("input", { bubbles: true }));
 }
 
+function choose(label: string, value: string) {
+  const el = document.querySelector<HTMLSelectElement>(`select[aria-label="${label}"]`);
+  if (!el) throw new Error(`no ${label} filter on the page`);
+  Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")!.set!.call(el, value);
+  el.dispatchEvent(new Event("change", { bubbles: true }));
+}
+
+/** Logs the list says it has: the grid's row count, less its header row. */
+const listed = () => Number(document.querySelector(".grid")?.getAttribute("aria-rowcount") ?? 0) - 1;
+
 function key(k: string) {
   window.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true }));
 }
@@ -80,6 +90,100 @@ export async function runSmokeUi(setView: (v: View) => void): Promise<void> {
       key("Escape");
       await waitFor("the drawer to close", () => !document.querySelector(".drawer"));
     });
+    await step("filters narrow the list, alone and together", async () => {
+      const clear = await waitFor("Clear filters", () => all(".filters button").find((b) => text(b).includes("Clear")));
+      clear.click();
+      const total = (await api.queryLogs({})).catalogSize;
+      await waitFor("the whole catalog again", () => listed() === total);
+
+      choose("Event", "NCWAK");
+      const ncwak = (await api.queryLogs({ event: "NCWAK" })).total;
+      await waitFor("only NCWAK logs", () => listed() === ncwak && all(".grid__row .c-event").every((c) => text(c) === "NCWAK"));
+      if (!(ncwak > 0 && ncwak < total)) throw new Error(`the demo should have some NCWAK logs and some others (${ncwak} of ${total})`);
+
+      // Every NCWAK demo log has a match label, so "narrows" is checked across the whole
+      // catalog, where the unlabelled logs are practice.
+      choose("Type", "match");
+      const ncwakMatches = (await api.queryLogs({ event: "NCWAK", kind: "match" })).total;
+      await waitFor("NCWAK matches only", () => listed() === ncwakMatches && all(".grid__row .kind").every((k) => k.classList.contains("kind--match")));
+      choose("Event", "");
+      const matches = (await api.queryLogs({ kind: "match" })).total;
+      await waitFor("matches only", () => listed() === matches && all(".grid__row .kind").every((k) => k.classList.contains("kind--match")));
+      if (!(matches > 0 && matches < total)) throw new Error(`the demo has practice logs too, so Type should narrow it (${matches} of ${total})`);
+
+      choose("Type", "");
+      choose("Tag", "auto");
+      const auto = (await api.queryLogs({ tag: "auto" })).total;
+      await waitFor("only auto-tagged logs", () => listed() === auto && auto > 0);
+      choose("Tag", "");
+      await waitFor("the whole catalog again", () => listed() === total);
+    });
+    await step("the activity filter separates logs that sat disabled from logs that drove", async () => {
+      const total = (await api.queryLogs({})).catalogSize;
+      const idle = await api.queryLogs({ enabledMax: 30, limit: 5000 });
+      const drove = await api.queryLogs({ enabledMin: 30, limit: 5000 });
+      if (!(idle.total > 0 && drove.total > 0)) throw new Error(`the demo should have both kinds of log (sat disabled ${idle.total}, drove ${drove.total})`);
+      if (idle.rows.some((r) => !r.modes || r.modes.auto + r.modes.teleop + r.modes.test >= 30)) throw new Error("the sat-disabled filter let in a log that drove");
+      choose("Activity", "idle");
+      await waitFor("only the logs that sat disabled", () => listed() === idle.total);
+      choose("Activity", "drove");
+      await waitFor("only the logs that drove", () => listed() === drove.total);
+      if (!all(".grid__row .c-on").some((c) => /^\d+:\d\d/.test(text(c)))) throw new Error("the Enabled column shows no times");
+      choose("Activity", "any");
+      await waitFor("the whole catalog again", () => listed() === total);
+    });
+    await step("the robot filter shows one robot's logs", async () => {
+      const total = (await api.queryLogs({})).catalogSize;
+      const serial = (await api.facets()).serials[0]?.value;
+      if (!serial) throw new Error("the demo logs should carry serial numbers");
+      const mine = (await api.queryLogs({ serial, limit: 5000 })).rows;
+      if (!(mine.length > 0 && mine.length < total)) throw new Error(`a robot should narrow the list (${mine.length} of ${total})`);
+      choose("Robot", serial);
+      await waitFor("only that robot's logs", () => listed() === mine.length);
+      choose("Robot", "");
+      await waitFor("the whole catalog again", () => listed() === total);
+    });
+    await step("shift-click ticks a range of logs", async () => {
+      const cells = await waitFor("tick boxes", () => (all(".grid__body .c-check").length >= 4 ? all(".grid__body .c-check") : null));
+      cells[0].click();
+      cells[3].dispatchEvent(new MouseEvent("click", { bubbles: true, shiftKey: true }));
+      await waitFor("four ticked", () => text(document.querySelector(".bulk__count")).startsWith("4 "));
+      if (document.querySelector(".drawer")) throw new Error("ticking a log opened the drawer");
+      key("Escape");
+      await waitFor("the ticks to clear", () => !document.querySelector(".bulk"));
+    });
+    await step("ticking all that a filter matches tags them in one go", async () => {
+      choose("Event", "NCWAK");
+      const mine = (await api.queryLogs({ event: "NCWAK", limit: 5000 })).rows;
+      await waitFor("the NCWAK logs", () => listed() === mine.length);
+      const editable = mine.filter((r) => r.canEdit).length;
+      if (!editable) throw new Error("the demo has no NCWAK log this user can edit");
+
+      const all_ = await waitFor("the select-all box", () => document.querySelector<HTMLInputElement>(".grid__head .c-check input"));
+      all_.click();
+      await waitFor("every NCWAK log ticked", () => text(document.querySelector(".bulk__count")).startsWith(`${mine.length} `));
+      const autoBefore = (await api.queryLogs({ event: "NCWAK", tag: "auto" })).total;
+      if (!autoBefore) throw new Error("the demo should have NCWAK logs tagged auto");
+      type(await waitFor("the tag field", () => document.querySelector<HTMLInputElement>(".bulk__field")), "bulk-smoke");
+      (await waitFor("Add tags", () => button("Add tags"))).click();
+
+      const end = Date.now() + 15000;
+      let tagged = (await api.queryLogs({ tag: "bulk-smoke", limit: 5000 })).rows;
+      while (tagged.length < editable && Date.now() < end) {
+        await sleep(200);
+        tagged = (await api.queryLogs({ tag: "bulk-smoke", limit: 5000 })).rows;
+      }
+      if (tagged.length !== editable) throw new Error(`${tagged.length} logs got the tag, expected the ${editable} editable NCWAK logs`);
+      const stray = tagged.find((r) => r.event !== "NCWAK");
+      if (stray) throw new Error(`${stray.name} is not an NCWAK log but was tagged`);
+      const autoAfter = (await api.queryLogs({ event: "NCWAK", tag: "auto" })).total;
+      if (autoAfter !== autoBefore) throw new Error(`tagging changed the logs tagged auto: ${autoBefore} before, ${autoAfter} after`);
+
+      key("Escape");
+      await waitFor("the ticks to clear", () => !document.querySelector(".bulk"));
+      choose("Event", "");
+      await waitFor("the whole catalog again", () => listed() > mine.length);
+    });
     await step("robot view flips between control systems", async () => {
       setView("robot");
       const sc = await waitFor("the Systemcore switch", () => all(".segmented button").find((b) => text(b) === "Systemcore"));
@@ -98,6 +202,37 @@ export async function runSmokeUi(setView: (v: View) => void): Promise<void> {
     await step("settings view loads", async () => {
       setView("settings");
       await waitFor("the settings form", () => text(document.querySelector(".page-head__title")) === "Settings" && !!document.querySelector(".settings__section"));
+    });
+    await step("robot names save to Drive and show in the logs list", async () => {
+      await waitFor("the robot list", () => all(".robots__row").length >= 3);
+      const unnamed = all(".robots__row").find((r) => r.querySelector<HTMLInputElement>("input.mono")?.value === "03260B11");
+      if (!unnamed) throw new Error("the demo's third robot (03260B11) should be listed, unnamed");
+      type(unnamed.querySelectorAll("input")[1], "Smoke bot");
+      (await waitFor("Save robot names", () => button("Save robot names"))).click();
+      const end = Date.now() + 10000;
+      let named = false;
+      while (!named && Date.now() < end) {
+        await sleep(200);
+        named = (await api.robotMap(true)).robots.some((r) => r.serial === "03260B11" && r.name === "Smoke bot");
+      }
+      if (!named) throw new Error("the robot name never reached Drive");
+      setView("logs");
+      await waitFor("robot names in the list", () => all(".grid__row .c-robot").some((c) => /Hopper|Practice bot|Smoke bot/.test(text(c))));
+    });
+    await step("scanning existing logs reads the ones that were already in Drive", async () => {
+      const before = await api.scanStatus();
+      if (!before.unread.readable) throw new Error("the demo should have logs left to read");
+      setView("settings");
+      (await waitFor("the scan button", () => button("Scan"))).click();
+      const end = Date.now() + 30000;
+      let s = await api.scanStatus();
+      while ((s.running || s.unread.readable > 0) && Date.now() < end) {
+        await sleep(200);
+        s = await api.scanStatus();
+      }
+      if (s.unread.readable > 0 || s.failed > 0) throw new Error(`the scan left ${s.unread.readable} unread, ${s.failed} failed: ${s.lastError}`);
+      const unread = (await api.queryLogs({ limit: 5000 })).rows.filter((r) => !r.modes);
+      if (unread.length) throw new Error(`${unread.length} logs still show no mode times`);
     });
     await step("light theme renders", async () => {
       document.documentElement.dataset.theme = "light";

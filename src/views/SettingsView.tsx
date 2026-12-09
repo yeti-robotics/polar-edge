@@ -8,6 +8,7 @@ import type { ToastApi } from "../components/Toasts";
 import { controllerLabel } from "../format";
 import type { UpdaterState } from "../updater";
 import { PickFolder } from "./FirstRun";
+import { ReadLogsCard, RobotNamesCard } from "./RobotNames";
 
 const SET = "\u0000set";
 
@@ -164,6 +165,9 @@ export function SettingsView({ status, toasts, updater }: { status: Status; toas
           <ProfileFields c="systemcore" value={cfg.systemcore} defaults={defaults.systemcore ?? null} onChange={(v) => set({ systemcore: v })} />
         </section>
 
+        <RobotNamesCard toasts={toasts} libraryOpen={status.libraryOpen} />
+        <ReadLogsCard toasts={toasts} libraryOpen={status.libraryOpen} />
+
         <section className="card settings__section">
           <h2 className="section-title">Pulling</h2>
           <label className="check">
@@ -240,7 +244,7 @@ export function SettingsView({ status, toasts, updater }: { status: Status; toas
           })}
         </section>
 
-        <section className="card settings__section">
+        <section className="card settings__section settings__section--inline">
           <h2 className="section-title">Look</h2>
           <div className="segmented" role="radiogroup" aria-label="Theme">
             {(["system", "dark", "light"] as const).map((t) => (

@@ -81,6 +81,59 @@ async fn uploads_verify_and_land_in_the_year_folder() {
 }
 
 #[tokio::test]
+async fn an_uploaded_log_carries_its_mode_times_and_serial_into_drive() {
+    let dir = tempfile::tempdir().unwrap();
+    let drive = FakeDrive::new("casey@team.org");
+    let lib = app_library(drive.clone(), dir.path());
+    let (sink, _) = events();
+    let queue = Arc::new(Queue::new(2, 0, sink));
+
+    // Disabled 0-20 s, auto 20-35 s, teleop 35-170 s, then disabled to the end at 200 s.
+    let mut w = crate::wpilog::tests::Writer::new();
+    let en = w.start("/DriverStation/Enabled", "boolean");
+    let au = w.start("/DriverStation/Autonomous", "boolean");
+    let serial = w.start("/SystemStats/SerialNumber", "string");
+    let v = w.start("/Battery/Voltage", "double");
+    w.text(serial, 0.0, "03260A73");
+    w.bool(en, 0.0, false);
+    w.bool(au, 0.0, false);
+    w.bool(au, 20.0, true);
+    w.bool(en, 20.0, true);
+    w.bool(au, 35.0, false);
+    w.bool(en, 170.0, false);
+    w.noise(v, 200.0);
+
+    let job = stage(&lib, &queue, "akit_26-05-01_15-51-52_hopper_q83.wpilog", &w.out);
+    wait_idle(&lib, &queue).await;
+    let done = lib.index.job(&job.id).unwrap().unwrap();
+    assert_eq!(done.state, JobState::Done, "{:?}", done.error);
+
+    let f = drive.get_file(done.drive_file_id.as_deref().unwrap()).await.unwrap();
+    assert_eq!(f.prop("ffModes"), Some("50,15,135,0"));
+    assert_eq!(f.prop("ffSerial"), Some("03260A73"));
+    let row = lib.index.log(&f.id).unwrap().unwrap();
+    assert_eq!(row.modes.map(|m| (m.disabled, m.auto, m.teleop)), Some((50, 15, 135)));
+    assert_eq!(row.serial.as_deref(), Some("03260A73"));
+    assert_eq!(lib.unread_counts().unwrap().readable, 0, "nothing left for the scan button");
+}
+
+#[tokio::test]
+async fn a_file_that_is_not_a_wpilog_still_uploads() {
+    let dir = tempfile::tempdir().unwrap();
+    let drive = FakeDrive::new("casey@team.org");
+    let lib = app_library(drive.clone(), dir.path());
+    let (sink, _) = events();
+    let queue = Arc::new(Queue::new(1, 0, sink));
+    let job = stage(&lib, &queue, "FRC_20260321_141503.wpilog", b"just some bytes");
+    wait_idle(&lib, &queue).await;
+    let done = lib.index.job(&job.id).unwrap().unwrap();
+    assert_eq!(done.state, JobState::Done);
+    let f = drive.get_file(done.drive_file_id.as_deref().unwrap()).await.unwrap();
+    assert_eq!(f.prop("ffModes"), Some("0,0,0,0"), "marked as read, so the scan won't fetch it again");
+    assert_eq!(f.prop("ffSerial"), None);
+}
+
+#[tokio::test]
 async fn killing_the_app_mid_upload_resumes_without_loss_or_duplicates() {
     let dir = tempfile::tempdir().unwrap();
     let db = dir.path().join("index.sqlite");

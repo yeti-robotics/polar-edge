@@ -8,7 +8,7 @@ export type Kind = "match" | "practice" | "unknown";
 export type Source = "robot" | "usb" | "folder" | "driver_station" | "manual";
 export type JobState = "queued" | "uploading" | "verifying" | "done" | "duplicate" | "failed" | "paused" | "cancelled";
 export type RobotFileStatus = "new" | "pulled" | "in_drive" | "writing" | "temp";
-export type SortKey = "time" | "name" | "event" | "match" | "size" | "uploader" | "kind";
+export type SortKey = "time" | "name" | "event" | "match" | "size" | "uploader" | "kind" | "enabled" | "disabled";
 
 export interface RobotStatus {
   controller: Controller;
@@ -59,6 +59,14 @@ export interface Status {
   queue: QueueSummary;
 }
 
+/** Seconds in each Driver Station mode, read from inside the log. */
+export interface Modes {
+  disabled: number;
+  auto: number;
+  teleop: number;
+  test: number;
+}
+
 export interface LogRow {
   id: string;
   name: string;
@@ -79,17 +87,25 @@ export interface LogRow {
   controller: Controller;
   source: Source;
   webLink: string | null;
+  /** The controller serial the robot code logged; null if the log has none (or hasn't been read yet). */
+  serial: string | null;
+  /** Null until the log has been read. All zero means it has no Driver Station data. */
+  modes: Modes | null;
 }
 
 export interface LogFilter {
   text?: string;
   event?: string;
   kind?: string;
-  controller?: string;
   tag?: string;
   uploader?: string;
+  /** A controller serial number: the logs from one robot. */
+  serial?: string;
   dateFrom?: string;
   dateTo?: string;
+  /** Seconds enabled: at least this, and under this. Logs not read yet never match. */
+  enabledMin?: number;
+  enabledMax?: number;
   sort?: SortKey;
   desc?: boolean;
   limit?: number;
@@ -112,6 +128,28 @@ export interface Facets {
   events: Facet[];
   tags: Facet[];
   uploaders: Facet[];
+  /** Controller serial numbers found in logs. */
+  serials: Facet[];
+}
+
+export interface RobotEntry {
+  serial: string;
+  name: string;
+}
+
+export interface RobotMap {
+  robots: RobotEntry[];
+}
+
+export interface ScanInfo {
+  running: boolean;
+  total: number;
+  done: number;
+  failed: number;
+  current: string | null;
+  lastError: string | null;
+  /** What a scan started now would read. `locked` logs aren't editable by this person. */
+  unread: { readable: number; locked: number };
 }
 
 export interface MetaEdit {
@@ -121,6 +159,14 @@ export interface MetaEdit {
   tags: string[];
   notes: string;
   controller: Controller;
+}
+
+export interface TagSummary {
+  updated: number;
+  unchanged: number;
+  notAllowed: number;
+  failed: number;
+  firstError: string | null;
 }
 
 export interface LogMeta {
@@ -269,6 +315,8 @@ export const api = {
   facets: () => invoke<Facets>("catalog_facets"),
   getLog: (id: string) => invoke<LogRow | null>("get_log", { id }),
   editLog: (id: string, edit: MetaEdit) => invoke<LogRow>("edit_log", { id, edit }),
+  logIds: (filter: LogFilter) => invoke<string[]>("log_ids", { filter }),
+  tagLogs: (ids: string[], tags: string[]) => invoke<TagSummary>("tag_logs", { ids, tags }),
   trashLog: (id: string) => invoke<void>("trash_log", { id }),
   openLog: (id: string) => invoke<{ path: string; with: "advantagescope" | "default_app" }>("open_log", { id }),
   revealLog: (id: string) => invoke<string>("reveal_log", { id }),
@@ -294,6 +342,11 @@ export const api = {
   importPaths: (paths: string[], source: Source) => invoke<ImportReport>("import_paths", { paths, source }),
   usbVolumes: () => invoke<UsbVolume[]>("usb_volumes"),
   dsFolders: () => invoke<string[]>("ds_folders"),
+  scanStatus: () => invoke<ScanInfo>("scan_status"),
+  startScan: () => invoke<void>("start_scan"),
+  stopScan: () => invoke<void>("stop_scan"),
+  robotMap: (refresh = false) => invoke<RobotMap>("get_robot_map", { refresh }),
+  saveRobotMap: (robots: RobotEntry[]) => invoke<RobotMap>("save_robot_map", { robots }),
 };
 
 export type AppEvent =
@@ -306,7 +359,9 @@ export type AppEvent =
   | "pull-progress"
   | "pull-done"
   | "pull-error"
-  | "ds-offer";
+  | "ds-offer"
+  | "scan-state"
+  | "robots-changed";
 
 export function on<T>(event: AppEvent, handler: (payload: T) => void): Promise<UnlistenFn> {
   return listen<T>(event, (e) => handler(e.payload));

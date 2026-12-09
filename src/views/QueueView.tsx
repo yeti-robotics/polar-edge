@@ -8,15 +8,6 @@ import { Swatch } from "../components/Swatch";
 import type { ToastApi } from "../components/Toasts";
 import { bytes, plural, sourceLabel, speed } from "../format";
 
-const LIMITS = [
-  { kbps: 0, label: "No limit" },
-  { kbps: 5000, label: "5 MB/s" },
-  { kbps: 2000, label: "2 MB/s" },
-  { kbps: 1000, label: "1 MB/s" },
-  { kbps: 500, label: "500 KB/s" },
-  { kbps: 250, label: "250 KB/s" },
-];
-
 function stateText(j: Job, rate: number): string {
   switch (j.state) {
     case "queued":
@@ -44,8 +35,6 @@ export function QueueView({ status, toasts }: { status: Status; toasts: ToastApi
   const [progress, setProgress] = useState<Record<string, { sent: number; rate: number }>>({});
   const [freezing, setFreezing] = useState<Set<string>>(new Set());
   const [usb, setUsb] = useState<UsbVolume[]>([]);
-  const [limit, setLimit] = useState<number | null>(null);
-  const [parallel, setParallel] = useState<number | null>(null);
   const [, tick] = useState(0);
   const timers = useRef<number[]>([]);
 
@@ -55,10 +44,6 @@ export function QueueView({ status, toasts }: { status: Status; toasts: ToastApi
 
   useEffect(() => {
     reload();
-    api.config().then((c) => {
-      setLimit(c.bandwidthLimitKbps);
-      setParallel(c.parallelUploads);
-    });
     api.usbVolumes().then(setUsb).catch(() => {});
     const t = window.setInterval(() => tick((n) => n + 1), 1000);
     const un = on<QueueEvent>("queue-event", (e) => {
@@ -125,42 +110,6 @@ export function QueueView({ status, toasts }: { status: Status; toasts: ToastApi
         meta={active.length ? <span className="num">{plural(active.length, "upload")} left, {bytes(status.queue.bytesLeft)}</span> : "Nothing waiting"}
         actions={
           <>
-            <label className="inline-field">
-              <span className="field__label">Limit</span>
-              <select
-                className="select"
-                value={limit ?? 0}
-                onChange={(e) => {
-                  const v = Number(e.target.value);
-                  setLimit(v);
-                  void act(() => api.setBandwidth(v));
-                }}
-              >
-                {LIMITS.map((l) => (
-                  <option key={l.kbps} value={l.kbps}>
-                    {l.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="inline-field">
-              <span className="field__label">At once</span>
-              <select
-                className="select num"
-                value={parallel ?? 2}
-                onChange={(e) => {
-                  const v = Number(e.target.value);
-                  setParallel(v);
-                  void act(() => api.setParallel(v));
-                }}
-              >
-                {[1, 2, 3, 4, 6, 8].map((n) => (
-                  <option key={n} value={n}>
-                    {n}
-                  </option>
-                ))}
-              </select>
-            </label>
             <button className="btn" onClick={() => act(paused ? api.resumeAll : api.pauseAll)}>
               {paused ? <Play size={16} aria-hidden="true" /> : <Pause size={16} aria-hidden="true" />}
               {paused ? "Resume all" : "Pause all"}

@@ -20,6 +20,9 @@ $ pnpm typecheck && pnpm contrast && pnpm copy-check
 | Catalog queries | filters, free text, sort by every column, paging, facets | `src-tauri/src/index/query.rs` |
 | Change feed | full crawl, incremental polls, trashed logs leaving, scope changes, Drive errors recovering on the next poll | `src-tauri/src/sync/crawl.rs` |
 | Metadata | patches only what changed, tags split to fit Drive's 124 byte limit, a tag edit on one PC showing on another after one poll | `src-tauri/src/logmeta.rs`, `src-tauri/src/sync/mod.rs` |
+| Inside the log | time disabled, auto, teleop and test (AdvantageKit and `DS:` names), the serial number, a log cut off mid-record, a reused entry id, junk files; checked by hand against a real 39 MB AdvantageKit log: `FF_SAMPLE_WPILOG=<file> cargo test real_log -- --ignored --nocapture` | `src-tauri/src/wpilog.rs` |
+| Robot names | the `.flash-freeze/robots.txt` file made and shared between PCs, one file edited not duplicated, a view-only user told why they can't save, lenient reading of hand-edited lines | `src-tauri/src/robotmap.rs`, `src-tauri/src/sync/robots.rs` |
+| Scan existing logs | reads logs already in Drive, saves to Drive properties, deletes what it downloaded, skips logs you can't edit, stops on request; new uploads carry their times and serial | `src-tauri/src/sync/scan.rs`, `src-tauri/src/queue/tests.rs` |
 | Trash | hidden and refused unless Drive says `canTrash` | `src-tauri/src/sync/mod.rs` |
 | Upload queue | crash mid-upload then resume (stored once, byte for byte), wifi drop then resume from Drive's offset, checksum mismatch never accepted, server errors with backoff, permanent errors stop, expired session, lost create response, pause, resume, cancel, parallel limit, bandwidth limit | `src-tauri/src/queue/tests.rs` |
 | Journal | survives the app being killed and reopened | `src-tauri/src/queue/journal.rs` |
