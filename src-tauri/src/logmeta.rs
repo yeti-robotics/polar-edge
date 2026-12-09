@@ -369,7 +369,10 @@ impl LogMeta {
             match_label: get(props::MATCH).or(parsed.match_label),
             tags: decode_tags(p),
             notes: f.description.clone().unwrap_or_default(),
-            controller: get(props::CONTROLLER).and_then(|c| Controller::parse(&c)).filter(|c| *c != Controller::Unknown).unwrap_or(parsed.controller_hint),
+            controller: get(props::CONTROLLER)
+                .and_then(|c| Controller::parse(&c))
+                .filter(|c| *c != Controller::Unknown)
+                .unwrap_or(parsed.controller_hint),
             source: get(props::SOURCE).and_then(|s| Source::parse(&s)).unwrap_or(Source::Manual),
             uploader_email: get(props::BY).or_else(|| f.last_modifier_email.clone()),
             uploader_name: get(props::BY_NAME).or_else(|| f.last_modifier_name.clone()),
