@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Copy, ExternalLink, FolderOpen, Play, Trash2, X } from "lucide-react";
 import { Primary } from "../components/Primary";
+import { Spinner } from "../components/Spinner";
 import { api, Controller, errorText, Facets, Kind, LogRow } from "../api";
 import type { ToastApi } from "../components/Toasts";
 import { bytes, controllerLabel, date, dateTime, kindLabel, sourceLabel } from "../format";
@@ -41,7 +42,9 @@ export function LogDrawer({
   facets,
   toasts,
   onClose,
+  working,
   onOpen,
+  onReveal,
   onSaved,
   onTrashed,
 }: {
@@ -49,7 +52,10 @@ export function LogDrawer({
   facets: Facets;
   toasts: ToastApi;
   onClose: () => void;
+  /** A download is running: for this log, or (`other`) for another one. */
+  working: "open" | "reveal" | "other" | null;
   onOpen: () => void;
+  onReveal: () => void;
   onSaved: (r: LogRow) => void;
   onTrashed: () => void;
 }) {
@@ -126,8 +132,14 @@ export function LogDrawer({
       </div>
       <div className="drawer__body">
         <div className="btn-row">
-          <Primary onClick={onOpen} title="Open in AdvantageScope (Enter)" icon={<Play size={16} strokeWidth={2.25} />}>
-            Open in AdvantageScope
+          <Primary
+            onClick={onOpen}
+            disabled={working !== null}
+            aria-busy={working === "open"}
+            title="Downloads the log if needed, then opens it in AdvantageScope (Enter)"
+            icon={working === "open" ? <Spinner size={16} /> : <Play size={16} strokeWidth={2.25} />}
+          >
+            {working === "open" ? "Downloading and opening" : "Open in AdvantageScope"}
           </Primary>
         </div>
         <div className="btn-row">
@@ -141,8 +153,8 @@ export function LogDrawer({
           >
             <Copy size={14} aria-hidden="true" /> Copy link
           </button>
-          <button className="btn btn--small" disabled={busy === "reveal"} onClick={() => run("reveal", () => api.revealLog(row.id))}>
-            <FolderOpen size={14} aria-hidden="true" /> {busy === "reveal" ? "Downloading" : "Reveal in folder"}
+          <button className="btn btn--small" disabled={working !== null} onClick={onReveal}>
+            <FolderOpen size={14} aria-hidden="true" /> {working === "reveal" ? "Downloading" : "Reveal in folder"}
           </button>
           {row.webLink && (
             <a className="btn btn--small btn--quiet" href={row.webLink} target="_blank" rel="noreferrer">

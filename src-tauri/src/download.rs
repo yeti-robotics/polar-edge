@@ -3,13 +3,30 @@
 //! then is renamed into place. A dropped connection never leaves a half file
 //! that looks complete.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use crate::drive::{md5_file, DriveApi};
 use crate::error::{Error, Result};
 use crate::sync::Library;
 
 const ATTEMPTS: usize = 3;
+
+/// One lock per cache file. Open and Reveal on the same log (or a second click
+/// while the first is still downloading) must share one download: two writers on
+/// the same `.part` file delete and corrupt each other's bytes, fail the checksum,
+/// and retry until one happens to win.
+fn download_lock(dest: &Path) -> Arc<tokio::sync::Mutex<()>> {
+    static LOCKS: OnceLock<Mutex<HashMap<PathBuf, Arc<tokio::sync::Mutex<()>>>>> = OnceLock::new();
+    let mut map = LOCKS.get_or_init(Default::default).lock().unwrap_or_else(|e| e.into_inner());
+    map.entry(dest.to_path_buf()).or_default().clone()
+}
+
+/// `cached_ok`, off the async threads: hashing a 40 MB log takes real time.
+async fn cached_ok_blocking(path: PathBuf, size: u64, md5: Option<String>) -> bool {
+    tokio::task::spawn_blocking(move || cached_ok(&path, size, md5.as_deref())).await.unwrap_or(false)
+}
 
 /// A file name that is safe on Windows and macOS (Drive allows anything).
 pub fn safe_name(name: &str) -> String {
@@ -48,7 +65,13 @@ impl<D: DriveApi> Library<D> {
     pub async fn ensure_local(&self, file_id: &str) -> Result<PathBuf> {
         let row = self.index.log(file_id)?.ok_or_else(|| Error::NotFound("that log isn't in the catalog".into()))?;
         let dest = cache_path(&self.cache_dir(), &row.id, &row.name);
-        if cached_ok(&dest, row.size_bytes, row.md5.as_deref()) {
+        if cached_ok_blocking(dest.clone(), row.size_bytes, row.md5.clone()).await {
+            return Ok(dest);
+        }
+        // Anyone else downloading this log waits here, then finds it already done.
+        let lock = download_lock(&dest);
+        let _turn = lock.lock().await;
+        if cached_ok_blocking(dest.clone(), row.size_bytes, row.md5.clone()).await {
             return Ok(dest);
         }
         let dir = dest.parent().expect("cache path has a folder");
@@ -58,7 +81,7 @@ impl<D: DriveApi> Library<D> {
         for attempt in 1..=ATTEMPTS {
             let _ = std::fs::remove_file(&part);
             match self.drive.download_file(&row.id, &part).await {
-                Ok(()) if cached_ok(&part, row.size_bytes, row.md5.as_deref()) => {
+                Ok(()) if cached_ok_blocking(part.clone(), row.size_bytes, row.md5.clone()).await => {
                     std::fs::rename(&part, &dest)?;
                     tracing::info!(file = %row.name, "downloaded and verified");
                     return Ok(dest);
@@ -110,5 +133,28 @@ mod tests {
         std::fs::write(&p, vec![0u8; 300_000]).unwrap();
         let p2 = lib.ensure_local(&id).await.unwrap();
         assert_eq!(std::fs::read(&p2).unwrap(), bytes);
+    }
+
+    #[tokio::test]
+    async fn simultaneous_requests_share_one_download() {
+        let dir = tempfile::tempdir().unwrap();
+        let drive = FakeDrive::new("a@team.org");
+        let root = drive.drive_id.clone();
+        let bytes = vec![9u8; 400_000];
+        let id = drive.seed_file(&root, "akit_26-04-30_21-05-14_hopper_q48.wpilog", &bytes, BTreeMap::new(), None);
+        let lib = std::sync::Arc::new(library(drive.clone(), dir.path()));
+        lib.refresh().await.unwrap();
+
+        // Open, Reveal, and impatient re-clicks all land at once.
+        let jobs: Vec<_> = (0..8)
+            .map(|_| {
+                let (lib, id) = (lib.clone(), id.clone());
+                tokio::spawn(async move { lib.ensure_local(&id).await })
+            })
+            .collect();
+        for j in jobs {
+            let p = j.await.unwrap().expect("every caller gets the verified file");
+            assert_eq!(std::fs::read(&p).unwrap(), bytes);
+        }
     }
 }

@@ -122,18 +122,34 @@ export function LogsView({ toasts, onView }: { toasts: ToastApi; onView: (v: "ro
     else if (top + ROW_H > el.scrollTop + el.clientHeight) el.scrollTop = top + ROW_H - el.clientHeight;
   };
 
-  const openSelected = useCallback(
-    async (row: LogRow | null) => {
-      if (!row) return;
+  // Open and Reveal both download the log first, which takes a while for a 40 MB
+  // file. Show it, and ignore clicks (and Enter) while one is running: a second
+  // request for the same log would only start a second download.
+  const [working, setWorking] = useState<{ id: string; what: "open" | "reveal" } | null>(null);
+  const workingRef = useRef(false);
+
+  const fetchLog = useCallback(
+    async (row: LogRow | null, what: "open" | "reveal") => {
+      if (!row || workingRef.current) return;
+      workingRef.current = true;
+      setWorking({ id: row.id, what });
       try {
-        const r = await api.openLog(row.id);
-        toasts.done(r.with === "advantagescope" ? `Opening ${row.name} in AdvantageScope.` : `Opened ${row.name} with your default app.`);
+        if (what === "open") {
+          const r = await api.openLog(row.id);
+          toasts.done(r.with === "advantagescope" ? `Opening ${row.name} in AdvantageScope.` : `Opened ${row.name} with your default app.`);
+        } else {
+          await api.revealLog(row.id);
+        }
       } catch (e) {
         toasts.error(errorText(e));
+      } finally {
+        workingRef.current = false;
+        setWorking(null);
       }
     },
     [toasts],
   );
+  const openSelected = useCallback((row: LogRow | null) => fetchLog(row, "open"), [fetchLog]);
 
   // The keyboard handler is registered once and reads the latest state from a
   // ref updated before paint. Re-registering it per render left a window where
@@ -421,7 +437,9 @@ export function LogsView({ toasts, onView }: { toasts: ToastApi; onView: (v: "ro
           facets={facets}
           toasts={toasts}
           onClose={() => setSelected(null)}
+          working={working?.id === selRow.id ? working.what : working ? "other" : null}
           onOpen={() => void openSelected(selRow)}
+          onReveal={() => void fetchLog(selRow, "reveal")}
           onSaved={(row) => setRows((rs) => rs.map((r) => (r.id === row.id ? row : r)))}
           onTrashed={() => {
             setSelected(null);
