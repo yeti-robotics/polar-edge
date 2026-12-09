@@ -7,6 +7,11 @@
 //! - 2027 (Systemcore): the same shapes with a `WPILIB_` prefix, match letters
 //!   P, Q, E or T, and rotated match logs get a segment suffix (`Q123.2.wpilog`).
 //!
+//! AdvantageKit (`WPILOGWriter`) names its logs `akit_yy-MM-dd_HH-mm-ss`, then
+//! `_{event}` when the Driver Station knows the event name, then `_{p|q|e}{match}`
+//! when it knows the match, all lowercase, in the robot's clock. Many teams log with
+//! it, so those names are read too.
+//!
 //! The parser is forgiving: anything it can't read becomes `Kind::Unknown` and the
 //! user fills it in. Short fields are stored in the Drive file's `appProperties`,
 //! notes in its `description`.
@@ -81,6 +86,10 @@ pub struct Parsed {
     pub is_temp: bool,
 }
 
+/// Bump when `parse_filename` learns to read more names. A catalog built by an
+/// older parser is rebuilt from Drive once, so existing logs pick up the new tags.
+pub const PARSER_VERSION: &str = "2";
+
 pub fn is_log_file(name: &str) -> bool {
     name.to_ascii_lowercase().ends_with(".wpilog")
 }
@@ -95,6 +104,9 @@ pub fn is_temp_name(name: &str) -> bool {
 pub fn parse_filename(name: &str) -> Parsed {
     let mut out = Parsed::default();
     let Some(stem) = strip_ext(name) else { return out };
+    if stem.get(..5).is_some_and(|p| p.eq_ignore_ascii_case("akit_")) {
+        return parse_advantagekit(&stem[5..]);
+    }
     let up = stem.to_ascii_uppercase();
     let rest = if up.starts_with("FRC_") {
         out.controller_hint = Controller::Roborio;
@@ -136,6 +148,47 @@ pub fn parse_filename(name: &str) -> Parsed {
     out
 }
 
+/// `yy-MM-dd_HH-mm-ss`, then nothing, `_{event}`, `_{match}`, or `_{event}_{match}`.
+/// The robot's own clock is not tagged with a zone, so the time is stored as written.
+fn parse_advantagekit(rest: &str) -> Parsed {
+    let mut out = Parsed::default();
+    let Some(stamp) = rest.get(..17) else { return out };
+    let Ok(dt) = NaiveDateTime::parse_from_str(stamp, "%y-%m-%d_%H-%M-%S") else { return out };
+    out.log_time_utc = Some(Utc.from_utc_datetime(&dt).format("%Y-%m-%dT%H:%M:%SZ").to_string());
+    let tail = &rest[17..];
+    if tail.is_empty() {
+        out.kind = Kind::Practice;
+        return out;
+    }
+    let Some(tail) = tail.strip_prefix('_') else {
+        out.kind = Kind::Unknown;
+        return out;
+    };
+    // `akit_..._sim` is a simulator run: practice, with no event.
+    if tail.eq_ignore_ascii_case("sim") {
+        out.kind = Kind::Practice;
+        return out;
+    }
+    if let Some((event, label, segment)) = split_event_match(tail) {
+        out.kind = Kind::Match;
+        out.event = Some(event);
+        out.match_label = Some(label);
+        out.segment = segment;
+    } else if let Some(label) = match_label(tail) {
+        // A match with no event name set.
+        out.kind = Kind::Match;
+        out.match_label = Some(label.0);
+        out.segment = label.1;
+    } else if is_event_name(tail) {
+        // An event name but no match: practice at an event.
+        out.kind = Kind::Practice;
+        out.event = Some(tail.to_string());
+    } else {
+        out.kind = Kind::Unknown;
+    }
+    out
+}
+
 fn strip_ext(name: &str) -> Option<&str> {
     let n = name.len();
     (n > 7 && name[n - 7..].eq_ignore_ascii_case(".wpilog")).then(|| &name[..n - 7])
@@ -145,15 +198,25 @@ fn strip_ext(name: &str) -> Option<&str> {
 /// `NCWAK__12`. The match is the last `_` part; the event is everything before it.
 fn split_event_match(tail: &str) -> Option<(String, String, Option<u32>)> {
     let (event, m) = tail.rsplit_once('_')?;
+    // `NCWAK__12`: the match type letter was `_`, so the event ends with `_`.
+    let event = event.trim_end_matches('_');
+    if !is_event_name(event) {
+        return None;
+    }
+    let (label, segment) = match_label(m)?;
+    Some((event.to_string(), label, segment))
+}
+
+fn is_event_name(s: &str) -> bool {
+    !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+}
+
+/// `Q12`, `q12.2`, or a bare number: the match label and its segment, if any.
+fn match_label(m: &str) -> Option<(String, Option<u32>)> {
     let (m, segment) = match m.split_once('.') {
         Some((m, seg)) => (m, Some(seg.parse::<u32>().ok()?)),
         None => (m, None),
     };
-    // `NCWAK__12`: the match type letter was `_`, so the event ends with `_`.
-    let event = event.trim_end_matches('_');
-    if event.is_empty() || !event.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-') {
-        return None;
-    }
     let label = match m.chars().next()? {
         c @ ('P' | 'Q' | 'E' | 'T' | 'F' | 'p' | 'q' | 'e' | 't' | 'f') => {
             let num = &m[1..];
@@ -165,7 +228,7 @@ fn split_event_match(tail: &str) -> Option<(String, String, Option<u32>)> {
         c if c.is_ascii_digit() && m.chars().all(|c| c.is_ascii_digit()) => m.trim_start_matches('0').max("0").to_string(),
         _ => return None,
     };
-    Some((event.to_string(), label, segment))
+    Some((label, segment))
 }
 
 /// Everything the catalog knows about one log besides its Drive identity.
@@ -299,12 +362,14 @@ impl LogMeta {
         let get = |k: &str| p.get(k).filter(|v| !v.is_empty()).cloned();
         LogMeta {
             log_time_utc: get(props::TIME).or(parsed.log_time_utc),
-            kind: get(props::KIND).and_then(|k| Kind::parse(&k)).unwrap_or(parsed.kind),
+            // A stored "unknown" only means nobody has filled it in, so a name the
+            // parser can read now (or learned to read since the upload) still wins.
+            kind: get(props::KIND).and_then(|k| Kind::parse(&k)).filter(|k| *k != Kind::Unknown).unwrap_or(parsed.kind),
             event: get(props::EVENT).or(parsed.event),
             match_label: get(props::MATCH).or(parsed.match_label),
             tags: decode_tags(p),
             notes: f.description.clone().unwrap_or_default(),
-            controller: get(props::CONTROLLER).and_then(|c| Controller::parse(&c)).unwrap_or(parsed.controller_hint),
+            controller: get(props::CONTROLLER).and_then(|c| Controller::parse(&c)).filter(|c| *c != Controller::Unknown).unwrap_or(parsed.controller_hint),
             source: get(props::SOURCE).and_then(|s| Source::parse(&s)).unwrap_or(Source::Manual),
             uploader_email: get(props::BY).or_else(|| f.last_modifier_email.clone()),
             uploader_name: get(props::BY_NAME).or_else(|| f.last_modifier_name.clone()),
@@ -444,6 +509,34 @@ mod tests {
     }
 
     #[test]
+    fn advantagekit_logs_are_read() {
+        let r = p("akit_26-04-30_21-05-14_hopper_q48.wpilog");
+        assert_eq!(r.kind, Kind::Match);
+        assert_eq!((r.event.as_deref(), r.match_label.as_deref()), (Some("hopper"), Some("Q48")));
+        assert_eq!(r.log_time_utc.as_deref(), Some("2026-04-30T21:05:14Z"));
+        let r = p("akit_26-04-10_15-20-00_nccmp_p2.wpilog");
+        assert_eq!((r.event.as_deref(), r.match_label.as_deref()), (Some("nccmp"), Some("P2")));
+        let r = p("AKIT_26-04-10_15-20-00_nccmp_q2.2.wpilog");
+        assert_eq!((r.match_label.as_deref(), r.segment), (Some("Q2"), Some(2)));
+    }
+
+    #[test]
+    fn advantagekit_logs_without_a_match() {
+        let r = p("akit_26-01-17_16-23-13.wpilog");
+        assert_eq!((r.kind, r.event, r.match_label), (Kind::Practice, None, None));
+        assert_eq!(r.log_time_utc.as_deref(), Some("2026-01-17T16:23:13Z"));
+        let r = p("akit_26-01-17_16-23-13_sim.wpilog");
+        assert_eq!((r.kind, r.event), (Kind::Practice, None));
+        let r = p("akit_26-01-17_16-23-13_hopper.wpilog");
+        assert_eq!((r.kind, r.event.as_deref(), r.match_label), (Kind::Practice, Some("hopper"), None));
+        let r = p("akit_26-01-17_16-23-13_q7.wpilog");
+        assert_eq!((r.kind, r.event, r.match_label.as_deref()), (Kind::Match, None, Some("Q7")));
+        // Not a timestamp, so nothing to read.
+        assert_eq!(p("akit_e8911a8738d3a9e2.wpilog").kind, Kind::Unknown);
+        assert_eq!(p("akit_26-13-45_99-99-99_x_q1.wpilog").kind, Kind::Unknown);
+    }
+
+    #[test]
     fn temp_files_are_flagged() {
         assert!(p("FRC_TBD_1a2b3c4d5e6f7a8b.wpilog").is_temp);
         assert!(p("WPILIB_TBD_00ff12ab34cd56ef.wpilog").is_temp);
@@ -540,6 +633,36 @@ mod tests {
         let patch = old.patch_to(&cleared);
         assert_eq!(patch.app_properties.get(props::EVENT), Some(&None), "cleared fields are deleted in Drive");
         assert_eq!(patch.app_properties.get(props::TAGS), Some(&None));
+    }
+
+    #[test]
+    fn a_stored_unknown_does_not_hide_a_readable_name() {
+        // Uploaded before the parser knew AdvantageKit names, so Drive holds "unknown".
+        let name = "akit_26-04-30_21-05-14_hopper_q48.wpilog";
+        let old = LogMeta { kind: Kind::Unknown, controller: Controller::Unknown, ..Default::default() };
+        let mut f = RemoteFile {
+            id: "x".into(),
+            name: name.into(),
+            parent: None,
+            mime_type: String::new(),
+            md5: None,
+            size: None,
+            created_time: String::new(),
+            modified_time: String::new(),
+            trashed: false,
+            app_properties: old.to_properties("abc", "J1"),
+            description: None,
+            can_trash: true,
+            can_edit: true,
+            last_modifier_name: None,
+            last_modifier_email: None,
+            web_view_link: None,
+        };
+        let m = LogMeta::from_remote(&f);
+        assert_eq!((m.kind, m.event.as_deref(), m.match_label.as_deref()), (Kind::Match, Some("hopper"), Some("Q48")));
+        // A person's choice is still respected.
+        f.app_properties.insert(props::KIND.into(), "practice".into());
+        assert_eq!(LogMeta::from_remote(&f).kind, Kind::Practice);
     }
 
     #[test]

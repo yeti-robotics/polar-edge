@@ -8,11 +8,13 @@ use std::collections::HashSet;
 use crate::drive::{DriveApi, RemoteFile};
 use crate::error::Result;
 use crate::index::Index;
+use crate::logmeta::PARSER_VERSION;
 
 const PAGE_TOKEN: &str = "page_token";
 /// Which feed `PAGE_TOKEN` belongs to ("drive:<id>" or "user"). A change token
 /// from one feed is meaningless in the other, e.g. after the user is added to
 /// or removed from the shared drive.
+const PARSER_KEY: &str = "filename_parser";
 const SCOPE_KEY: &str = "page_token_scope";
 /// Folders per listing request (each adds a `'id' in parents` term to the query).
 const FOLDERS_PER_QUERY: usize = 30;
@@ -66,13 +68,16 @@ pub async fn full_crawl<D: DriveApi>(drive: &D, index: &Index, scope: Option<&st
     index.apply_remote(&all, &[])?;
     index.set_meta(SCOPE_KEY, &scope_label(scope))?;
     index.set_meta(PAGE_TOKEN, &token)?;
+    index.set_meta(PARSER_KEY, PARSER_VERSION)?;
     Ok(CrawlStats { upserted: all.len(), removed: 0, full: true })
 }
 
 /// Apply everything that changed inside the logs folder since the last poll.
 pub async fn poll_changes<D: DriveApi>(drive: &D, index: &Index, scope: Option<&str>, root_id: &str) -> Result<CrawlStats> {
     let same_feed = index.meta(SCOPE_KEY)?.as_deref() == Some(scope_label(scope).as_str());
-    let token = index.meta(PAGE_TOKEN)?.filter(|_| same_feed);
+    // A catalog tagged by an older filename parser is rebuilt once.
+    let current_parser = index.meta(PARSER_KEY)?.as_deref() == Some(PARSER_VERSION);
+    let token = index.meta(PAGE_TOKEN)?.filter(|_| same_feed && current_parser);
     let Some(mut token) = token else {
         return full_crawl(drive, index, scope, root_id).await;
     };
