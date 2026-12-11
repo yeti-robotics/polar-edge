@@ -1,0 +1,33 @@
+# Dependencies and builds
+node_modules
+dist
+dist-ssr
+*.local
+src-tauri/target/
+src-tauri/gen/schemas
+
+# Logs
+logs
+*.log
+
+# Editors and OS
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+
+# Local tooling
+.claude-flow/
+.swarm/
+
+# Google OAuth client (baked in at build time; never commit)
+src-tauri/google-oauth.json
+client_secret*.json
+
+# Updater signing keys (never commit)
+*.key
+*.key.pub
+
+# Mobile icons that `tauri icon` also generates (desktop app only)
+src-tauri/icons/android/
+src-tauri/icons/ios/
