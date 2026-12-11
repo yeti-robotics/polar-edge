@@ -165,14 +165,15 @@ Link Conditioner, a phone hotspot, or just pulling the wifi).
 ### 6. Installers and in-app updates
 
 **Need:** a Windows PC, an Apple Silicon Mac, an Intel Mac, and two tagged
-releases (for example `v0.1.0` then `v0.1.1`).
+releases that use the same updater feed and signing key.
 
-1. Install `v0.1.0` from GitHub Releases on each computer. On Macs,
+1. Install the older build from GitHub Releases on each computer. On Macs,
    right-click, Open the first time.
-2. Tag `v0.1.1`. When the release is published, check its `latest.json` has
+2. Publish a newer `flash-freeze-vX.Y.Z` release from Polar Edge. Verify the
+   `latest.json` on `flash-freeze-updates` has
    `darwin-aarch64`, `darwin-x86_64`, and `windows-x86_64` entries.
 3. On each computer, **Settings > Check for updates**, then install. The app
-   restarts on `v0.1.1` (Settings shows the version).
+   restarts on the new version (Settings shows the version).
 4. On the Intel Mac, confirm the app is the Intel build: Activity Monitor's
    Kind column says "Intel", not "Apple".
 

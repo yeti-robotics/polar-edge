@@ -1,12 +1,12 @@
 // Fails if any tracked text file contains an em dash (U+2014). The house
 // style bans them in code, comments, docs, commit messages, and UI copy.
 // Run: pnpm copy-check
-import { execSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 
 const EM = String.fromCharCode(0x2014);
-const files = execSync("git ls-files -co --exclude-standard", { encoding: "utf8" })
-  .split("\n")
+const files = execFileSync("git", ["ls-files", "-z", "-co", "--exclude-standard", "--", "."], { encoding: "utf8" })
+  .split("\0")
   .filter((f) => f && !/\.(png|ico|icns|woff2?|lock)$/.test(f) && !f.endsWith("pnpm-lock.yaml"));
 let bad = 0;
 for (const f of files) {

@@ -20,9 +20,12 @@ Access control is shared drive membership. There is no server.
 
 ## Try it
 
-```
+Install the [desktop prerequisites](docs/SETUP.md#1-tools-for-building-developers-only),
+then run these commands from the Polar Edge root:
+
+```sh
 pnpm install
-pnpm demo
+pnpm --filter flash-freeze demo
 ```
 
 Demo mode runs against a fake shared drive and a fake roboRIO and Systemcore,
@@ -30,14 +33,33 @@ so no Google setup is needed.
 
 ## Develop
 
+From the Polar Edge root:
+
+```sh
+pnpm turbo run build test typecheck --filter=flash-freeze
+pnpm --filter flash-freeze test:rust
+pnpm --filter flash-freeze build:desktop
 ```
-pnpm install
-pnpm demo                                                     # run with the demo backend
-cargo test --manifest-path src-tauri/Cargo.toml               # Rust tests (no Google or robot needed)
-cargo run --release --manifest-path src-tauri/Cargo.toml --example bench
-pnpm typecheck && pnpm contrast && pnpm copy-check            # UI checks
-pnpm tauri build                                              # installers in src-tauri/target/release/bundle/
+
+Turbo checks the TypeScript frontend, copy, and contrast. The Rust tests and
+desktop installers require the native toolchain on macOS or Windows. The
+installer output is under `apps/flash-freeze/src-tauri/target/release/bundle/`.
+
+From this directory, run the Rust benchmark with
+`cargo run --locked --release --manifest-path src-tauri/Cargo.toml --example bench`.
+
+## Source history
+
+Polar Edge retains the original Flash Freeze commits under the
+`flash-freeze-source-import` tag with their original commit IDs and paths.
+
+```sh
+git fetch origin tag flash-freeze-source-import
+git log flash-freeze-source-import
+git log --follow flash-freeze-source-import -- src-tauri/src/logmeta.rs
 ```
+
+Run the history commands from the Polar Edge root.
 
 ## Layout
 

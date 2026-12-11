@@ -8,7 +8,8 @@
 import { execFileSync } from "node:child_process";
 
 const [tag, repo] = process.argv.slice(2);
-if (!tag || !repo) {
+const version = /^flash-freeze-v(\d+\.\d+\.\d+)$/.exec(tag)?.[1];
+if (!version || !repo) {
   console.error("usage: node scripts/latest-json.mjs <tag> <owner/repo>");
   process.exit(2);
 }
@@ -31,7 +32,7 @@ function platform(key, test) {
 
 const isMacBundle = (n) => n.endsWith(".app.tar.gz");
 const manifest = {
-  version: tag.replace(/^v/, ""),
+  version,
   notes: release.body || "",
   pub_date: new Date().toISOString(),
   platforms: {

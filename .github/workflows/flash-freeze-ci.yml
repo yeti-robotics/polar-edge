@@ -6,16 +6,30 @@
 # deprecated from August 2027. After that, build x86_64 on macos-latest with
 # --target x86_64-apple-darwin (see docs/SETUP.md); the smoke test then needs
 # a real Intel Mac.
-name: CI
+name: Flash Freeze CI
 
 on:
   push:
     branches: [main]
+    paths:
+      - 'apps/flash-freeze/**'
+      - '.github/workflows/flash-freeze-ci.yml'
+      - '.nvmrc'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
   pull_request:
+    paths:
+      - 'apps/flash-freeze/**'
+      - '.github/workflows/flash-freeze-ci.yml'
+      - '.nvmrc'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
   workflow_dispatch:
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: flash-freeze-ci-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -36,16 +50,17 @@ jobs:
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: apps/flash-freeze
     steps:
       - uses: actions/checkout@v4
 
-      - uses: pnpm/action-setup@v4
-        with:
-          version: 10
+      - uses: pnpm/action-setup@v6.1.0
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version-file: .nvmrc
           cache: pnpm
 
       - uses: dtolnay/rust-toolchain@stable
@@ -54,16 +69,15 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: src-tauri -> target
+          workspaces: apps/flash-freeze/src-tauri -> target
           key: ${{ matrix.os }}
 
       - name: Install JS dependencies
-        run: pnpm install --frozen-lockfile
+        working-directory: .
+        run: pnpm --filter flash-freeze... install --frozen-lockfile
 
       - name: House style (no em dashes) and color contrast
-        run: |
-          pnpm copy-check
-          pnpm contrast
+        run: pnpm test
 
       - name: TypeScript typecheck
         run: pnpm typecheck
@@ -74,7 +88,7 @@ jobs:
           cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
 
       - name: Rust tests (no Google account or robot needed)
-        run: cargo test --manifest-path src-tauri/Cargo.toml
+        run: pnpm test:rust
 
       - name: Benchmark (SPEC.md section 9)
         run: cargo run --release --manifest-path src-tauri/Cargo.toml --example bench
@@ -90,9 +104,9 @@ jobs:
         run: |
           if [ "$RUNNER_OS" = "macOS" ]; then
             echo '{"bundle":{"macOS":{"signingIdentity":"-"}}}' > "$RUNNER_TEMP/ci.conf.json"
-            pnpm tauri build --config "$RUNNER_TEMP/ci.conf.json"
+            pnpm build:desktop --config "$RUNNER_TEMP/ci.conf.json"
           else
-            pnpm tauri build
+            pnpm build:desktop
           fi
 
       - name: Smoke test the built app (macOS)
@@ -173,7 +187,7 @@ jobs:
         with:
           name: flash-freeze-${{ matrix.os }}
           path: |
-            src-tauri/target/release/bundle/dmg/*.dmg
-            src-tauri/target/release/bundle/nsis/*.exe
-            src-tauri/target/release/bundle/msi/*.msi
+            apps/flash-freeze/src-tauri/target/release/bundle/dmg/*.dmg
+            apps/flash-freeze/src-tauri/target/release/bundle/nsis/*.exe
+            apps/flash-freeze/src-tauri/target/release/bundle/msi/*.msi
           if-no-files-found: error

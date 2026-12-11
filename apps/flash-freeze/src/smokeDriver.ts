@@ -28,10 +28,16 @@ function type(el: HTMLInputElement, value: string) {
 }
 
 function choose(label: string, value: string) {
-  const el = document.querySelector<HTMLSelectElement>(`select[aria-label="${label}"]`);
-  if (!el) throw new Error(`no ${label} filter on the page`);
+  const trigger = button("Filters");
+  if (!trigger) throw new Error("no Filters button on the page");
+  trigger.click();
+  const dialog = document.querySelector<HTMLDialogElement>('dialog[open][aria-labelledby="log-filter-title"]');
+  const el = dialog?.querySelector<HTMLSelectElement>(`select[aria-label="${label}"]`);
+  const done = Array.from(dialog?.querySelectorAll("button") ?? []).find((b) => text(b) === "Done");
+  if (!el || !done) throw new Error(`no ${label} filter or Done button in the open dialog`);
   Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")!.set!.call(el, value);
   el.dispatchEvent(new Event("change", { bubbles: true }));
+  done.click();
 }
 
 /** Logs the list says it has: the grid's row count, less its header row. */
@@ -64,7 +70,7 @@ export async function runSmokeUi(setView: (v: View) => void): Promise<void> {
     let firstName = "";
     await step("search filters the table", async () => {
       const before = all(".grid__row").length;
-      const input = await waitFor("the search box", () => document.querySelector<HTMLInputElement>(".search input"));
+      const input = await waitFor("the search box", () => document.querySelector<HTMLInputElement>("[role=search] input[type=search]"));
       type(input, "NCWAK");
       await waitFor("fewer rows", () => all(".grid__row").length > 0 && all(".grid__row").length < before && all(".grid__row").every((r) => text(r).includes("NCWAK")));
       firstName = text(all(".grid__row")[0].querySelector(".c-name"));
@@ -91,7 +97,7 @@ export async function runSmokeUi(setView: (v: View) => void): Promise<void> {
       await waitFor("the drawer to close", () => !document.querySelector(".drawer"));
     });
     await step("filters narrow the list, alone and together", async () => {
-      const clear = await waitFor("Clear filters", () => all(".filters button").find((b) => text(b).includes("Clear")));
+      const clear = await waitFor("Clear filters", () => all("[role=search] button").find((b) => text(b) === "Clear"));
       clear.click();
       const total = (await api.queryLogs({})).catalogSize;
       await waitFor("the whole catalog again", () => listed() === total);

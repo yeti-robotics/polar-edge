@@ -2,23 +2,23 @@
 # Silicon Macs, and Intel Macs, plus the latest.json the in-app updater reads.
 #
 #   1. Bump the version in src-tauri/tauri.conf.json, src-tauri/Cargo.toml and package.json.
-#   2. git tag v<version> && git push origin v<version>
+#   2. git tag flash-freeze-v<version> && git push origin flash-freeze-v<version>
 #
 # Repo secrets (see docs/SETUP.md): TAURI_SIGNING_PRIVATE_KEY and
 # TAURI_SIGNING_PRIVATE_KEY_PASSWORD (the updater key; its public half is in
-# tauri.conf.json), and optionally FLASHFREEZE_GOOGLE_CLIENT_ID / _SECRET.
+# tauri.conf.json), plus FLASHFREEZE_GOOGLE_CLIENT_ID and FLASHFREEZE_GOOGLE_CLIENT_SECRET.
 #
 # Each platform uploads to one draft release. latest.json is written once, by
 # the publish job, after every platform succeeded, so it never points at a
 # release that is missing one (parallel jobs merging latest.json can race).
-name: Release
+name: Flash Freeze Release
 
 on:
   push:
-    tags: ["v*"]
+    tags: ["flash-freeze-v*"]
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: flash-freeze-release
   cancel-in-progress: false
 
 permissions:
@@ -38,39 +38,50 @@ jobs:
             config: '{"bundle":{"createUpdaterArtifacts":true,"macOS":{"signingIdentity":"-"}}}'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: apps/flash-freeze
     steps:
       - uses: actions/checkout@v4
 
       - name: Check the tag matches the app version
+        id: version
         shell: bash
         run: |
           v=$(node -p "require('./src-tauri/tauri.conf.json').version")
           p=$(node -p "require('./package.json').version")
           c=$(grep -m1 '^version' src-tauri/Cargo.toml | cut -d'"' -f2)
-          [ "$GITHUB_REF_NAME" = "v$v" ] || { echo "Tag $GITHUB_REF_NAME doesn't match tauri.conf.json version $v"; exit 1; }
+          [ "$GITHUB_REF_NAME" = "flash-freeze-v$v" ] || { echo "Tag $GITHUB_REF_NAME doesn't match tauri.conf.json version $v"; exit 1; }
           [ "$v" = "$p" ] && [ "$v" = "$c" ] || { echo "Versions differ: tauri.conf.json $v, package.json $p, Cargo.toml $c"; exit 1; }
+          echo "number=$v" >> "$GITHUB_OUTPUT"
 
-      - uses: pnpm/action-setup@v4
-        with:
-          version: 10
+      - uses: pnpm/action-setup@v6.1.0
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version-file: .nvmrc
           cache: pnpm
 
       - uses: dtolnay/rust-toolchain@stable
 
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: src-tauri -> target
+          workspaces: apps/flash-freeze/src-tauri -> target
           key: release-${{ matrix.os }}
 
       - name: Install JS dependencies
-        run: pnpm install --frozen-lockfile
+        working-directory: .
+        run: pnpm --filter flash-freeze... install --frozen-lockfile
 
       - name: Rust tests
-        run: cargo test --manifest-path src-tauri/Cargo.toml
+        run: pnpm test:rust
+
+      - name: Require the Google OAuth client for release
+        shell: bash
+        env:
+          FLASHFREEZE_GOOGLE_CLIENT_ID: ${{ secrets.FLASHFREEZE_GOOGLE_CLIENT_ID }}
+          FLASHFREEZE_GOOGLE_CLIENT_SECRET: ${{ secrets.FLASHFREEZE_GOOGLE_CLIENT_SECRET }}
+        run: test -n "$FLASHFREEZE_GOOGLE_CLIENT_ID" && test -n "$FLASHFREEZE_GOOGLE_CLIENT_SECRET"
 
       - name: Write build config
         shell: bash
@@ -87,8 +98,10 @@ jobs:
           FLASHFREEZE_GOOGLE_CLIENT_ID: ${{ secrets.FLASHFREEZE_GOOGLE_CLIENT_ID }}
           FLASHFREEZE_GOOGLE_CLIENT_SECRET: ${{ secrets.FLASHFREEZE_GOOGLE_CLIENT_SECRET }}
         with:
+          projectPath: apps/flash-freeze
+          tauriScript: pnpm tauri
           tagName: ${{ github.ref_name }}
-          releaseName: Flash Freeze ${{ github.ref_name }}
+          releaseName: Flash Freeze v${{ steps.version.outputs.number }}
           releaseBody: "Download the installer for your computer below. Already installed? Flash Freeze offers the update in the app."
           releaseDraft: true
           uploadUpdaterJson: false
@@ -102,17 +115,34 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version-file: .nvmrc
 
       - name: Write latest.json from the signed assets
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          node scripts/latest-json.mjs "$GITHUB_REF_NAME" "$GITHUB_REPOSITORY" > latest.json
+          node apps/flash-freeze/scripts/latest-json.mjs "$GITHUB_REF_NAME" "$GITHUB_REPOSITORY" > latest.json
           cat latest.json
           gh release upload "$GITHUB_REF_NAME" latest.json --clobber --repo "$GITHUB_REPOSITORY"
 
-      - name: Publish the release
+      - name: Publish the release and update the Flash Freeze feed
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft=false --latest
+        run: |
+          channel=flash-freeze-updates
+          if gh release view "$channel" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release download "$channel" --pattern latest.json --output previous.json
+            previous=$(node -p "require('./previous.json').version")
+            next=$(node -p "require('./latest.json').version")
+            newest=$(printf '%s\n' "$previous" "$next" | sort -V | tail -n 1)
+            if [ "$newest" != "$next" ]; then
+              echo "Updater already serves $previous. Use a newer release version."
+              exit 1
+            fi
+            gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft=false --latest=false
+            gh release upload "$channel" latest.json --clobber
+          else
+            gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft=false --latest=false
+            gh release create "$channel" latest.json --target "$GITHUB_SHA" --prerelease --latest=false \
+              --title "Flash Freeze updater feed" --notes "Update manifest for installed copies of Flash Freeze."
+          fi
