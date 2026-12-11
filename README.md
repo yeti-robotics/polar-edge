@@ -4,6 +4,15 @@
 
 Polar Edge is a scouting application for _FIRST_ Robotics Competition, built by Team 3506, YETI Robotics.
 
+## Flash Freeze
+
+[Flash Freeze](apps/flash-freeze/README.md) is YETI's desktop app for collecting
+robot logs, sharing them in Google Drive, and opening them in AdvantageScope.
+After installing the workspace dependencies, run
+`pnpm --filter flash-freeze demo` on macOS or Windows to try it without a Google
+account or a robot. See the [setup guide](apps/flash-freeze/docs/SETUP.md) for
+native prerequisites and releases.
+
 ## Setup
 
 ### Prerequisites

@@ -1,0 +1,125 @@
+/*
+ * Flash Freeze design tokens: the Guidebook direction (see DESIGN.md).
+ *
+ * Built from the 3506 YETI Robotics Branding Guidelines: neutral paper and ink
+ * do the work, the seven guideline blues mark what matters. Surfaces are never
+ * tinted blue, and nothing is outlined: hierarchy is tonal layering, space,
+ * and type. Every text and background pair is checked by
+ * scripts/contrast.mjs (4.5:1 body text, 3:1 large text and UI parts).
+ */
+
+:root {
+  /* The seven guideline blues, in order from deepest to lightest. */
+  --b1: #164664; /* Dark Prussian Blue */
+  --b2: #145378; /* Deep Teal */
+  --b3: #146290; /* Ocean Blue */
+  --b4: #177ab2; /* Cerulean */
+  --b5: #2599d2; /* Bright Cyan */
+  --b6: #54b6e5; /* YETI Blue */
+  --b7: #8accef; /* Light Ice Blue */
+  --white: #ffffff;
+  --black: #111111;
+
+  /* Type */
+  --font-sans: "Libre Franklin Variable", "Libre Franklin", system-ui, sans-serif;
+  --font-num: "Space Grotesk Variable", "Space Grotesk", var(--font-sans);
+  --font-mono: "Space Mono", ui-monospace, monospace;
+  --text-xs: 11px;
+  --text-sm: 12px;
+  --text-row: 13px;
+  --text-base: 14px;
+  --text-md: 17px;
+  --text-lg: 22px;
+  --text-title: 30px;
+  --text-poster: 34px;
+
+  /* Space: 4 px grid */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 20px;
+  --s-6: 24px;
+  --s-8: 32px;
+  --s-10: 40px;
+  --s-12: 48px;
+
+  /* Shape: rounded like the guide's cards; no chamfers */
+  --r-tag: 6px;
+  --r-control: 10px;
+  --r-card: 14px;
+  --r-drawer: 16px;
+  --r-pill: 999px;
+  --edge: 5px; /* the guide's accent bar and rule */
+
+  /* Layout */
+  --rail-w: 232px;
+  --status-h: 40px;
+  --row-h: 40px;
+  --drawer-w: 420px;
+
+  /* Motion */
+  --ease: cubic-bezier(0.22, 0.9, 0.24, 1);
+  --t-fast: 150ms;
+  --t-enter: 220ms;
+  --t-step: 40ms;
+}
+
+/* Light: matte paper layers. Hierarchy comes from tone, space, and type;
+   there are no outlines. The only line is a 6% divider, used sparingly. */
+:root,
+:root[data-theme="light"] {
+  color-scheme: light;
+  --paper: #eef0f3; /* the desk: app background */
+  --card: #ffffff; /* a sheet on the desk: tables, panels, the drawer */
+  --card-2: #f6f7f9; /* a sheet within a sheet: grouped settings, notes */
+  --fill: rgba(17, 17, 17, 0.05); /* fields, quiet buttons, header rows */
+  --fill-hover: rgba(17, 17, 17, 0.09);
+  --hairline: rgba(0, 0, 0, 0.06); /* the only divider */
+  --ink: #111111;
+  --ink-2: #4b5259;
+  --ink-3: #61676e;
+  --accent: var(--b6);
+  --accent-ink: var(--b3); /* accent text at body size: Ocean Blue */
+  --accent-display: var(--b4); /* accent in large headlines: Cerulean */
+  --on-accent: #111111;
+  --selected: #e3f1f9; /* a breath of Light Ice Blue */
+  --focus: var(--b4);
+  --track: rgba(17, 17, 17, 0.08);
+  --part: var(--b4);
+  --toast-bg: #111111;
+  --toast-ink: #ffffff;
+  --toast-link: var(--b7);
+  --scrim: rgba(17, 17, 17, 0.28);
+  --logo-plate: transparent;
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%234b5259' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+}
+
+/* Dark: the same layers, lifted out of a near-black desk. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --paper: #0e0f11;
+  --card: #18191c;
+  --card-2: #1f2124;
+  --fill: rgba(255, 255, 255, 0.06);
+  --fill-hover: rgba(255, 255, 255, 0.1);
+  --hairline: rgba(255, 255, 255, 0.06);
+  --ink: #f5f6f7;
+  --ink-2: #b9bec4;
+  --ink-3: #8f959c;
+  --accent: var(--b6);
+  --accent-ink: var(--b6);
+  --accent-display: var(--b6);
+  --on-accent: #111111;
+  --selected: #1c2b35;
+  --focus: var(--b7);
+  --track: rgba(255, 255, 255, 0.1);
+  --part: var(--b5);
+  --toast-bg: #f5f6f7;
+  --toast-ink: #111111;
+  --toast-link: var(--b3);
+  --scrim: rgba(0, 0, 0, 0.6);
+  /* The logo file has no white version, so on dark it sits on a white plate. */
+  --logo-plate: #ffffff;
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23b9bec4' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+}

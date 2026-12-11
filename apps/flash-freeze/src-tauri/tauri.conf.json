@@ -1,0 +1,55 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Flash Freeze",
+  "mainBinaryName": "Flash Freeze",
+  "version": "0.2.1",
+  "identifier": "org.yeti3506.flashfreeze",
+  "build": {
+    "beforeDevCommand": "pnpm dev",
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": "pnpm build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Flash Freeze",
+        "width": 1280,
+        "height": 800,
+        "minWidth": 960,
+        "minHeight": 600,
+        "backgroundColor": "#0b2232",
+        "dragDropEnabled": true
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; img-src 'self' data: asset:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "category": "Utility",
+    "shortDescription": "Robot logs, frozen in Drive",
+    "copyright": "YETI Robotics, FRC Team 3506",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "macOS": {
+      "minimumSystemVersion": "11.0"
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEZGMzA1MkYxNzE3Mzc5QTEKUldTaGVYTng4Vkl3LzJwbDZtYlJ6ZjBDZlhMNzRBbndaV3ZuVFhCMTU5dUZ0WDBoMGNzSUZPTHgK",
+      "endpoints": [
+        "https://github.com/yeti-robotics/polar-edge/releases/download/flash-freeze-updates/latest.json"
+      ]
+    }
+  }
+}

@@ -1,0 +1,355 @@
+/* App shell: rail, status strip, main area, drawer, toasts, empty states.
+   No outlines: the rail is a white sheet beside the grey desk, panels are
+   matte layers, and space does the grouping. */
+
+.shell {
+  display: grid;
+  grid-template-columns: var(--rail-w) 1fr;
+  grid-template-rows: var(--status-h) 1fr;
+  grid-template-areas:
+    "rail status"
+    "rail main";
+  height: 100%;
+}
+
+/* ---- Rail ---- */
+.rail {
+  grid-area: rail;
+  display: flex;
+  flex-direction: column;
+  background: var(--card);
+  padding: var(--s-6) var(--s-4) var(--s-5);
+}
+/* Clear space around the logo equals the height of the Y. */
+.logo {
+  display: block;
+  align-self: flex-start;
+  padding: var(--s-3);
+  border-radius: var(--r-control);
+  background: var(--logo-plate);
+  line-height: 0;
+}
+.logo img {
+  display: block;
+  height: 52px;
+  width: auto;
+}
+.rail__product {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-2);
+  margin: var(--s-4) var(--s-3) 0;
+  font-weight: 800;
+  font-size: var(--text-md);
+  letter-spacing: -0.01em;
+}
+.rail__version {
+  font-family: var(--font-num);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  color: var(--ink-3);
+}
+.rail__nav {
+  display: grid;
+  gap: var(--s-1);
+  margin-top: var(--s-8);
+}
+.rail__item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  height: 40px;
+  padding: 0 var(--s-3);
+  border: 0;
+  border-radius: var(--r-control);
+  background: transparent;
+  color: var(--ink-2);
+  font-weight: 600;
+  font-size: 15px;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color var(--t-fast) var(--ease),
+    color var(--t-fast) var(--ease);
+}
+.rail__item svg {
+  flex: none;
+}
+.rail__item:hover {
+  background: var(--fill);
+  color: var(--ink);
+}
+.rail__item[aria-current="page"] {
+  background: var(--fill);
+  color: var(--ink);
+  font-weight: 700;
+}
+/* The guide's accent bar marks where you are. */
+.rail__item[aria-current="page"]::before {
+  content: "";
+  position: absolute;
+  left: -16px;
+  top: 8px;
+  bottom: 8px;
+  width: var(--edge);
+  border-radius: 0 var(--r-pill) var(--r-pill) 0;
+  background: var(--accent);
+}
+.rail__count {
+  margin-left: auto;
+  font-family: var(--font-num);
+  font-size: var(--text-row);
+  font-weight: 600;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.rail__foot {
+  margin-top: auto;
+  display: grid;
+  gap: var(--s-1);
+  padding: var(--s-3);
+  font-size: var(--text-sm);
+}
+.rail__who {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---- Status strip: on the desk, grouped by space ---- */
+.status {
+  grid-area: status;
+  display: flex;
+  align-items: center;
+  gap: var(--s-5);
+  padding: 0 var(--s-6);
+  background: var(--paper);
+  font-size: var(--text-row);
+  overflow: hidden;
+}
+.status__item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  height: 28px;
+  padding: 0 var(--s-2);
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink-2);
+  white-space: nowrap;
+  cursor: pointer;
+  font-size: var(--text-row);
+  font-weight: 500;
+  transition: background-color var(--t-fast) var(--ease);
+}
+.status__item:hover {
+  background: var(--fill);
+  color: var(--ink);
+}
+.status__item strong {
+  color: var(--ink);
+  font-weight: 700;
+}
+.status__sep {
+  display: none;
+}
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--track);
+}
+.dot--on {
+  background: var(--b4);
+}
+:root[data-theme="dark"] .dot--on {
+  background: var(--b6);
+}
+.dot--busy {
+  background: var(--b5);
+}
+
+/* ---- Main ---- */
+.main {
+  grid-area: main;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--paper);
+}
+.page {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+}
+.page__body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: var(--s-8) var(--s-8) var(--s-12);
+}
+
+/* ---- Drawer: a sheet beside the table ---- */
+.drawer {
+  flex: none;
+  width: var(--drawer-w);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--card);
+  border-radius: var(--r-drawer);
+  overflow: hidden;
+  animation: drawer-in var(--t-enter) var(--ease);
+}
+@keyframes drawer-in {
+  from {
+    transform: translateX(12px);
+    opacity: 0;
+  }
+}
+.drawer__head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-2);
+  padding: var(--s-6) var(--s-4) var(--s-2) var(--s-6);
+}
+.drawer__body {
+  flex: 1;
+  overflow: auto;
+  padding: var(--s-4) var(--s-6) var(--s-8);
+  display: grid;
+  align-content: start;
+  gap: var(--s-8);
+}
+
+/* ---- Toasts: solid inverse chips ---- */
+.toasts {
+  position: fixed;
+  right: var(--s-6);
+  bottom: var(--s-6);
+  display: grid;
+  gap: var(--s-2);
+  z-index: 50;
+  width: min(420px, calc(100vw - 48px));
+}
+.toast {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-3);
+  padding: var(--s-4) var(--s-5);
+  background: var(--toast-bg);
+  color: var(--toast-ink);
+  border-radius: var(--r-control);
+  font-size: var(--text-base);
+  cursor: pointer;
+  animation: toast-in var(--t-enter) var(--ease);
+}
+.toast svg {
+  flex: none;
+  margin-top: 2px;
+}
+.toast__action {
+  margin-left: auto;
+  color: var(--toast-link);
+  font-weight: 700;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+@keyframes toast-in {
+  from {
+    transform: translateY(6px);
+    opacity: 0;
+  }
+}
+
+/* ---- Banner and notices: matte panels ---- */
+.banner {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  margin: var(--s-4) var(--s-8) 0;
+  padding: var(--s-4) var(--s-5);
+  background: var(--card);
+  border-radius: var(--r-control);
+  font-weight: 600;
+}
+.notice {
+  display: flex;
+  gap: var(--s-3);
+  align-items: flex-start;
+  margin: 0;
+  padding: var(--s-4) var(--s-5);
+  border-radius: var(--r-control);
+  background: var(--fill);
+  color: var(--ink);
+}
+.notice svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+/* ---- Drop overlay ---- */
+.drop {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  background: var(--scrim);
+  animation: fade-in var(--t-fast) var(--ease);
+}
+.drop__card {
+  display: grid;
+  justify-items: center;
+  gap: var(--s-2);
+  padding: var(--s-12) var(--s-12);
+  background: var(--card);
+  border-radius: var(--r-drawer);
+  text-align: center;
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* ---- Empty states: the mascot moment ---- */
+.empty {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: var(--s-10);
+  max-width: 680px;
+  margin: var(--s-12) auto;
+  padding: var(--s-6);
+}
+.empty__mascot {
+  width: 156px;
+  height: auto;
+}
+.empty__body {
+  display: grid;
+  gap: var(--s-4);
+  justify-items: start;
+}
+.empty__body p {
+  margin: 0;
+  color: var(--ink-2);
+  max-width: 44ch;
+}
+.empty--small {
+  grid-template-columns: 1fr;
+  margin: var(--s-10) auto;
+  text-align: left;
+}
