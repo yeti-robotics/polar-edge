@@ -12,6 +12,12 @@ fn main() {
     println!("cargo:rerun-if-env-changed=FLASHFREEZE_GOOGLE_CLIENT_ID");
     println!("cargo:rerun-if-env-changed=FLASHFREEZE_GOOGLE_CLIENT_SECRET");
     println!("cargo:rerun-if-changed=google-oauth.json");
+    println!("cargo:rerun-if-env-changed=FLASHFREEZE_SKIP_GOOGLE_OAUTH");
+
+    if std::env::var_os("FLASHFREEZE_SKIP_GOOGLE_OAUTH").is_some() {
+        tauri_build::build();
+        return;
+    }
 
     let from_env = std::env::var("FLASHFREEZE_GOOGLE_CLIENT_ID")
         .ok()

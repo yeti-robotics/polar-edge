@@ -18,6 +18,7 @@ on:
       - 'package.json'
       - 'pnpm-lock.yaml'
       - 'pnpm-workspace.yaml'
+      - 'turbo.json'
   pull_request:
     paths:
       - 'apps/flash-freeze/**'
@@ -26,6 +27,7 @@ on:
       - 'package.json'
       - 'pnpm-lock.yaml'
       - 'pnpm-workspace.yaml'
+      - 'turbo.json'
   workflow_dispatch:
 
 concurrency:
@@ -50,6 +52,8 @@ jobs:
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}/apps/flash-freeze/src-tauri/target/unsigned
     defaults:
       run:
         working-directory: apps/flash-freeze
@@ -69,8 +73,15 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: apps/flash-freeze/src-tauri -> target
+          workspaces: apps/flash-freeze/src-tauri -> target/unsigned
           key: ${{ matrix.os }}
+
+      - name: Restore Turbo desktop build cache
+        uses: actions/cache@v4
+        with:
+          path: .turbo/cache
+          key: flash-freeze-desktop-${{ runner.os }}-${{ runner.arch }}-${{ github.sha }}
+          restore-keys: flash-freeze-desktop-${{ runner.os }}-${{ runner.arch }}-
 
       - name: Install JS dependencies
         working-directory: .
@@ -93,35 +104,22 @@ jobs:
       - name: Benchmark (SPEC.md section 9)
         run: cargo run --release --manifest-path src-tauri/Cargo.toml --example bench
 
-      # Ad-hoc signing ("-") on macOS so the app runs without a paid Apple
-      # Developer ID. First launch on another Mac needs right-click, Open.
-      - name: Build app and installers
-        shell: bash
-        env:
-          # Optional: with these repo secrets set, Google sign-in is built in.
-          FLASHFREEZE_GOOGLE_CLIENT_ID: ${{ secrets.FLASHFREEZE_GOOGLE_CLIENT_ID }}
-          FLASHFREEZE_GOOGLE_CLIENT_SECRET: ${{ secrets.FLASHFREEZE_GOOGLE_CLIENT_SECRET }}
-        run: |
-          if [ "$RUNNER_OS" = "macOS" ]; then
-            echo '{"bundle":{"macOS":{"signingIdentity":"-"}}}' > "$RUNNER_TEMP/ci.conf.json"
-            pnpm build:desktop --config "$RUNNER_TEMP/ci.conf.json"
-          else
-            pnpm build:desktop
-          fi
+      - name: Build unsigned app and installers
+        run: pnpm build:desktop:unsigned
 
       - name: Smoke test the built app (macOS)
         if: runner.os == 'macOS'
-        env:
-          HAS_GOOGLE_SECRETS: ${{ secrets.FLASHFREEZE_GOOGLE_CLIENT_ID != '' }}
         run: |
-          app="src-tauri/target/release/bundle/macos/Flash Freeze.app"
-          test -d "$app" || { echo "Flash Freeze.app was not built"; exit 1; }
+          bundle="src-tauri/target/unsigned/release/bundle/macos/Flash Freeze.app"
+          test -d "$bundle" || { echo "Flash Freeze.app was not built"; exit 1; }
+          app="$RUNNER_TEMP/Flash Freeze.app"
+          ditto "$bundle" "$app"
+          codesign --force --sign - "$app"
           codesign --verify --deep --strict "$app"
           lipo -archs "$app/Contents/MacOS/Flash Freeze"
           result="$RUNNER_TEMP/smoke.json"
           export FLASHFREEZE_SMOKE="$result"
           export FLASHFREEZE_SMOKE_HOLD_SECS=8
-          if [ "$HAS_GOOGLE_SECRETS" = "true" ]; then export FLASHFREEZE_SMOKE_REQUIRE_SIGNIN=1; fi
           "$app/Contents/MacOS/Flash Freeze" &
           pid=$!
           sleep 10
@@ -138,10 +136,8 @@ jobs:
       - name: Install with NSIS and smoke test (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
-        env:
-          HAS_GOOGLE_SECRETS: ${{ secrets.FLASHFREEZE_GOOGLE_CLIENT_ID != '' }}
         run: |
-          $setup = Get-ChildItem src-tauri/target/release/bundle/nsis/*-setup.exe | Select-Object -First 1
+          $setup = Get-ChildItem src-tauri/target/unsigned/release/bundle/nsis/*-setup.exe | Select-Object -First 1
           if (-not $setup) { throw "no NSIS installer was built" }
           $p = Start-Process $setup.FullName -ArgumentList '/S' -PassThru -Wait
           if ($p.ExitCode -ne 0) { throw "installer exited with $($p.ExitCode)" }
@@ -181,13 +177,13 @@ jobs:
             ${{ runner.temp }}/flash-freeze.png
           if-no-files-found: ignore
 
-      - name: Upload installers
+      - name: Upload unsigned installers
         if: success()
         uses: actions/upload-artifact@v4
         with:
           name: flash-freeze-${{ matrix.os }}
           path: |
-            apps/flash-freeze/src-tauri/target/release/bundle/dmg/*.dmg
-            apps/flash-freeze/src-tauri/target/release/bundle/nsis/*.exe
-            apps/flash-freeze/src-tauri/target/release/bundle/msi/*.msi
+            apps/flash-freeze/src-tauri/target/unsigned/release/bundle/dmg/*.dmg
+            apps/flash-freeze/src-tauri/target/unsigned/release/bundle/nsis/*.exe
+            apps/flash-freeze/src-tauri/target/unsigned/release/bundle/msi/*.msi
           if-no-files-found: error

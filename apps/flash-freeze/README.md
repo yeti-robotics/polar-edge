@@ -38,12 +38,16 @@ From the Polar Edge root:
 ```sh
 pnpm turbo run build test typecheck --filter=flash-freeze
 pnpm --filter flash-freeze test:rust
-pnpm --filter flash-freeze build:desktop
+pnpm --filter flash-freeze build:desktop:unsigned
 ```
 
 Turbo checks the TypeScript frontend, copy, and contrast. The Rust tests and
 desktop installers require the native toolchain on macOS or Windows. The
-installer output is under `apps/flash-freeze/src-tauri/target/release/bundle/`.
+cached unsigned installers are under
+`apps/flash-freeze/src-tauri/target/unsigned/release/bundle/`. Turbo keys them
+by platform, architecture, and Rust toolchain. The cached builds support demo
+mode. macOS CI applies an ad-hoc signature to a temporary copy for smoke
+testing. To build locally with your Google OAuth configuration, use `pnpm --filter flash-freeze build:desktop`.
 
 From this directory, run the Rust benchmark with
 `cargo run --locked --release --manifest-path src-tauri/Cargo.toml --example bench`.

@@ -14,7 +14,9 @@
     "copy-check": "node scripts/no-em-dash.mjs",
     "test": "pnpm copy-check && pnpm contrast",
     "test:rust": "cargo test --locked --manifest-path src-tauri/Cargo.toml",
-    "build:desktop": "tauri build"
+    "build:desktop": "tauri build",
+    "build:desktop:unsigned": "node scripts/build-desktop-unsigned.ts",
+    "build:desktop:bundle": "node scripts/build-desktop-unsigned.ts bundle"
   },
   "dependencies": {
     "@fontsource-variable/libre-franklin": "^5.3.0",

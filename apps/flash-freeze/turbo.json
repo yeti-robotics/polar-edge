@@ -1,6 +1,11 @@
 {
   "extends": ["//"],
   "tasks": {
+    "build:desktop:bundle": {
+      "env": ["FLASHFREEZE_DESKTOP_CACHE_KEY", "RUSTUP_TOOLCHAIN"],
+      "passThroughEnv": ["CARGO_HOME", "RUSTUP_HOME"],
+      "outputs": ["src-tauri/target/unsigned/release/bundle/**"]
+    },
     "test": {
       "outputs": []
     }
