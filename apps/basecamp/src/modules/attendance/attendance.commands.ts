@@ -92,7 +92,13 @@ export class AttendanceCommands {
 
     if (opResult.value.success) {
       if (context.successAnnouncement && interaction.channel?.isSendable()) {
-        await interaction.channel.send(context.successAnnouncement);
+        await interaction.channel.send(context.successAnnouncement).catch((error: unknown) => {
+          this.logger.warn(
+            `Failed to send ${context.operationName} announcement for ${context.userId}: ${
+              error instanceof Error ? error.message : String(error)
+            }`
+          );
+        });
       }
       return interaction.editReply({
         content: opResult.value.message ?? context.defaultSuccessMessage,
@@ -277,9 +283,8 @@ export class AttendanceCommands {
     const hours = hoursResult.value;
     const totalPossibleHours = this.attendanceService.getTotalPossibleHoursToDate();
 
-    const hoursString = Math.floor(hours);
     const hoursPercentage = totalPossibleHours > 0 ? hours / totalPossibleHours : 0;
-    const hoursPercentageString = formatPercentage(hoursPercentage);
+    const hoursPercentageString = hoursPercentage > 0 ? formatPercentage(hoursPercentage) : "∞";
 
     const memberRequiredHours = totalPossibleHours * MEMBER_REQUIRED_PERCENTAGE;
     const leadershipRequiredHours = totalPossibleHours * LEADERSHIP_REQUIRED_PERCENTAGE;
@@ -287,17 +292,17 @@ export class AttendanceCommands {
     const totalPossibleHoursDisplay = Math.floor(totalPossibleHours);
     if (hours >= leadershipRequiredHours) {
       return interaction.reply(
-        `You're currently above the minimum hours for leadership (${hoursString} hours, ${hoursPercentageString}% of ${totalPossibleHoursDisplay} possible hours to date)! :tada:`
+        `You're currently above the minimum hours for leadership (${hours} hours, ${hoursPercentageString}% of ${totalPossibleHoursDisplay} possible hours to date)! :tada:`
       );
     } else if (hours >= memberRequiredHours) {
       const remainingHours = Math.ceil(leadershipRequiredHours - hours);
       return interaction.reply(
-        `You're currently above the minimum hours for members (${hoursString} hours, ${hoursPercentageString}% of ${totalPossibleHoursDisplay} possible hours to date)! If you're on leadership, you are currently ${remainingHours} hour(s) behind the leadership requirement.`
+        `You're currently above the minimum hours for members (${hours} hours, ${hoursPercentageString}% of ${totalPossibleHoursDisplay} possible hours to date)! If you're on leadership, you are currently ${remainingHours} hour(s) behind the leadership requirement.`
       );
     } else {
       const remainingHours = Math.ceil(memberRequiredHours - hours);
       return interaction.reply(
-        `You've got ${hoursString} hours (${hoursPercentageString}% of ${totalPossibleHoursDisplay} possible hours to date). You are currently ${remainingHours} hour(s) behind the minimum hours goal. :rocket:`
+        `You've got ${hours} hours (${hoursPercentageString}% of ${totalPossibleHoursDisplay} possible hours to date). You are currently ${remainingHours} hour(s) behind the minimum hours goal. :rocket:`
       );
     }
   }

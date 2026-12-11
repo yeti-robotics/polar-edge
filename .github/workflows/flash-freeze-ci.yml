@@ -1,0 +1,189 @@
+# Lints, tests, builds, and smoke-tests Flash Freeze on every supported
+# computer: Windows x64, Apple Silicon Mac, and Intel Mac. The smoke test
+# launches the built app headless in demo mode (see src-tauri/src/app/smoke.rs).
+#
+# Intel Mac: GitHub says macos-15-intel is the last x86_64 macOS image and is
+# deprecated from August 2027. After that, build x86_64 on macos-latest with
+# --target x86_64-apple-darwin (see docs/SETUP.md); the smoke test then needs
+# a real Intel Mac.
+name: Flash Freeze CI
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'apps/flash-freeze/**'
+      - '.github/workflows/flash-freeze-ci.yml'
+      - '.nvmrc'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - 'turbo.json'
+  pull_request:
+    paths:
+      - 'apps/flash-freeze/**'
+      - '.github/workflows/flash-freeze-ci.yml'
+      - '.nvmrc'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - 'turbo.json'
+  workflow_dispatch:
+
+concurrency:
+  group: flash-freeze-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-smoke-test:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows x64
+            os: windows-latest
+          - name: macOS Apple Silicon
+            os: macos-latest
+          - name: macOS Intel
+            os: macos-15-intel
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    env:
+      CARGO_INCREMENTAL: "0"
+      CARGO_TARGET_DIR: ${{ github.workspace }}/apps/flash-freeze/src-tauri/target/unsigned
+    defaults:
+      run:
+        working-directory: apps/flash-freeze
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v6.1.0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Restore Turbo native cache
+        uses: actions/cache@v4
+        with:
+          path: .turbo/cache
+          key: flash-freeze-desktop-${{ runner.os }}-${{ runner.arch }}-${{ github.sha }}
+          restore-keys: flash-freeze-desktop-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Install JS dependencies
+        working-directory: .
+        run: pnpm --filter flash-freeze... install --frozen-lockfile
+
+      - name: House style (no em dashes) and color contrast
+        run: pnpm test
+
+      - name: TypeScript typecheck
+        run: pnpm typecheck
+
+      - name: Check for native Turbo cache hits
+        id: native-cache
+        run: pnpm ci:native plan
+
+      - name: Restore Cargo cache
+        if: steps.native-cache.outputs.needs-cargo == 'true' || github.event_name != 'pull_request'
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/flash-freeze/src-tauri -> target/unsigned
+          key: ${{ matrix.os }}
+
+      - name: Run Rust checks and build unsigned installers
+        run: pnpm ci:native
+
+      - name: Benchmark (SPEC.md section 9)
+        if: github.event_name != 'pull_request'
+        run: cargo run --release --manifest-path src-tauri/Cargo.toml --example bench
+
+      - name: Smoke test the built app (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          bundle="src-tauri/target/unsigned/release/bundle/macos/Flash Freeze.app"
+          test -d "$bundle" || { echo "Flash Freeze.app was not built"; exit 1; }
+          app="$RUNNER_TEMP/Flash Freeze.app"
+          ditto "$bundle" "$app"
+          codesign --force --sign - "$app"
+          codesign --verify --deep --strict "$app"
+          lipo -archs "$app/Contents/MacOS/Flash Freeze"
+          result="$RUNNER_TEMP/smoke.json"
+          export FLASHFREEZE_SMOKE="$result"
+          export FLASHFREEZE_SMOKE_HOLD_SECS=8
+          "$app/Contents/MacOS/Flash Freeze" &
+          pid=$!
+          sleep 10
+          screencapture -x "$RUNNER_TEMP/flash-freeze.png" || echo "screenshot failed (non-fatal)"
+          for i in $(seq 1 180); do kill -0 $pid 2>/dev/null || break; sleep 1; done
+          if kill -0 $pid 2>/dev/null; then kill $pid; echo "the app didn't exit within 3 minutes"; exit 1; fi
+          wait $pid && code=0 || code=$?
+          test -f "$result" || { echo "no smoke result written"; exit 1; }
+          cat "$result"
+          [ "$code" = "0" ] || { echo "smoke test failed (exit code $code)"; exit 1; }
+          node -e 'const r=require(process.argv[1]); if(!r.ok||r.features.length<6||r.uiStepsPassed<10){console.error("smoke checks incomplete");process.exit(1)}' "$result"
+          echo "Flash Freeze passed the smoke test on $(uname -m)."
+
+      - name: Install with NSIS and smoke test (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem src-tauri/target/unsigned/release/bundle/nsis/*-setup.exe | Select-Object -First 1
+          if (-not $setup) { throw "no NSIS installer was built" }
+          $p = Start-Process $setup.FullName -ArgumentList '/S' -PassThru -Wait
+          if ($p.ExitCode -ne 0) { throw "installer exited with $($p.ExitCode)" }
+          $exe = Get-ChildItem "$env:LOCALAPPDATA", "$env:ProgramFiles" -Filter "Flash Freeze.exe" -Recurse -Depth 3 -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $exe) { throw "Flash Freeze.exe not found after install" }
+          Write-Host "Installed to $($exe.FullName)"
+          $result = Join-Path $env:RUNNER_TEMP "smoke.json"
+          $shot = Join-Path $env:RUNNER_TEMP "flash-freeze.png"
+          $env:FLASHFREEZE_SMOKE = $result
+          $env:FLASHFREEZE_SMOKE_HOLD_SECS = "8"
+          if ($env:HAS_GOOGLE_SECRETS -eq "true") { $env:FLASHFREEZE_SMOKE_REQUIRE_SIGNIN = "1" }
+          $app = Start-Process $exe.FullName -PassThru
+          $null = $app.Handle
+          Start-Sleep -Seconds 10
+          try {
+            Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+            $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+            [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+            $bmp.Save($shot, [System.Drawing.Imaging.ImageFormat]::Png)
+          } catch { Write-Warning "screenshot failed: $_" }
+          if (-not $app.WaitForExit(180000)) { $app.Kill(); throw "the app didn't exit within 3 minutes" }
+          if (-not (Test-Path $result)) { throw "no smoke result written" }
+          Get-Content $result
+          if ($app.ExitCode -ne 0) { throw "smoke test failed (exit code $($app.ExitCode))" }
+          $r = Get-Content $result -Raw | ConvertFrom-Json
+          if (-not $r.ok -or @($r.features).Count -lt 6 -or $r.uiStepsPassed -lt 10) { throw "smoke checks incomplete" }
+          Write-Host "Flash Freeze passed the smoke test on Windows."
+
+      - name: Upload smoke result and screenshot
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-${{ matrix.os }}
+          path: |
+            ${{ runner.temp }}/smoke.json
+            ${{ runner.temp }}/flash-freeze.png
+          if-no-files-found: ignore
+
+      - name: Upload unsigned installers
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: flash-freeze-${{ matrix.os }}
+          path: |
+            apps/flash-freeze/src-tauri/target/unsigned/release/bundle/dmg/*.dmg
+            apps/flash-freeze/src-tauri/target/unsigned/release/bundle/nsis/*.exe
+            apps/flash-freeze/src-tauri/target/unsigned/release/bundle/msi/*.msi
+          if-no-files-found: error

@@ -1,0 +1,519 @@
+/* Base: type, the guide header, buttons, cards, controls, and the swatch strip. */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: var(--text-base);
+  font-weight: 500;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+input,
+textarea,
+select,
+button {
+  font: inherit;
+  color: inherit;
+}
+
+.selectable,
+input,
+textarea,
+.mono {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-size: 0.93em;
+  letter-spacing: -0.01em;
+}
+.num {
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
+}
+.muted {
+  color: var(--ink-2);
+}
+.faint {
+  color: var(--ink-3);
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+a,
+.link {
+  color: var(--accent-ink);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+  background: none;
+  border: 0;
+  padding: 0;
+}
+
+:focus {
+  outline: none;
+}
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* ---- The guide header: YETI Blue bar, caps title, rounded rule ---- */
+.page-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s-4);
+  padding: var(--s-6) var(--s-8) 0;
+  min-height: 72px;
+}
+.page-head__title {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  margin: 0;
+  font-size: var(--text-title);
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  line-height: 1;
+  text-transform: uppercase;
+}
+.page-head__title::before {
+  content: "";
+  width: var(--edge);
+  height: 1em;
+  border-radius: var(--r-pill);
+  background: var(--accent);
+}
+.page-head__meta {
+  font-family: var(--font-num);
+  font-size: var(--text-base);
+  font-weight: 500;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+.page-head__actions {
+  margin-left: auto;
+  display: flex;
+  gap: var(--s-2);
+  align-items: center;
+}
+.page-rule {
+  height: var(--edge);
+  margin: var(--s-4) var(--s-8) 0;
+  border-radius: var(--r-pill);
+  background: var(--accent);
+}
+
+.section-title {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: 700;
+  line-height: 1.25;
+}
+.label,
+.field__label {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
+/* Poster headline: two-tone caps, like BRANDING / OVERVIEW on the title page. */
+.poster {
+  margin: 0;
+  font-size: var(--text-poster);
+  font-weight: 800;
+  line-height: 0.98;
+  letter-spacing: -0.015em;
+  text-transform: uppercase;
+}
+.poster__accent {
+  display: block;
+  color: var(--accent-ink);
+}
+
+/* ---- Buttons: tonal fills, never outlines ---- */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s-2);
+  height: 36px;
+  padding: 0 var(--s-4);
+  border: 0;
+  border-radius: var(--r-control);
+  background: var(--fill);
+  color: var(--ink);
+  font-size: var(--text-base);
+  font-weight: 700;
+  white-space: nowrap;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    background-color var(--t-fast) var(--ease),
+    transform var(--t-fast) var(--ease);
+}
+.btn svg {
+  flex: none;
+}
+.btn:hover:not(:disabled) {
+  background: var(--fill-hover);
+}
+.btn:active:not(:disabled) {
+  transform: scale(0.98);
+}
+.btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.btn--quiet {
+  background: transparent;
+}
+.btn--quiet:hover:not(:disabled) {
+  background: var(--fill);
+}
+.btn--small {
+  height: 30px;
+  padding: 0 var(--s-3);
+  font-size: var(--text-row);
+  border-radius: 8px;
+}
+.btn--icon {
+  width: 36px;
+  padding: 0;
+}
+.btn--icon.btn--small {
+  width: 30px;
+}
+
+/* Primary: YETI Blue with the guide's arrow chip. */
+.btn--primary {
+  height: 44px;
+  padding: 0 5px 0 var(--s-5);
+  gap: var(--s-4);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 15px;
+}
+.btn--primary:hover:not(:disabled) {
+  background: var(--b7);
+}
+.btn__arrow {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  background: var(--white);
+  color: var(--black);
+  transition: transform var(--t-fast) var(--ease);
+}
+.btn--primary:hover:not(:disabled) .btn__arrow {
+  transform: translateX(2px);
+}
+.btn--primary.btn--small {
+  height: 36px;
+  padding-left: var(--s-4);
+  font-size: var(--text-base);
+}
+.btn--primary.btn--small .btn__arrow {
+  width: 28px;
+  height: 28px;
+}
+.btn--danger {
+  background: var(--ink);
+  color: var(--card);
+}
+.btn--danger:hover:not(:disabled) {
+  background: var(--ink-2);
+}
+
+.btn-row {
+  display: flex;
+  gap: var(--s-2);
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+/* ---- Surfaces: matte layers, no outlines ---- */
+.card {
+  position: relative;
+  background: var(--card);
+  border-radius: var(--r-card);
+  padding: var(--s-8);
+}
+.panel {
+  background: var(--card-2);
+  border-radius: var(--r-control);
+  padding: var(--s-5);
+}
+.divider {
+  height: 1px;
+  background: var(--hairline);
+  border: 0;
+  margin: 0;
+}
+
+/* ---- Fields: matte wells ---- */
+.field {
+  display: grid;
+  gap: var(--s-2);
+}
+.field__hint {
+  font-size: var(--text-sm);
+  color: var(--ink-3);
+}
+.input,
+.select,
+.textarea {
+  width: 100%;
+  min-height: 40px;
+  padding: 0 var(--s-3);
+  border: 0;
+  border-radius: var(--r-control);
+  background-color: var(--fill);
+  color: var(--ink);
+  font-size: var(--text-base);
+  transition: background-color var(--t-fast) var(--ease);
+}
+.textarea {
+  padding: var(--s-3);
+  min-height: 104px;
+  resize: vertical;
+  line-height: 1.5;
+}
+/* Native selects ignore height on macOS; draw our own matte one. */
+.select {
+  appearance: none;
+  -webkit-appearance: none;
+  height: 40px;
+  padding-right: 36px;
+  background-image: var(--chevron);
+  background-repeat: no-repeat;
+  background-position: right 14px center;
+  cursor: pointer;
+}
+.input:hover,
+.select:hover,
+.textarea:hover {
+  background-color: var(--fill-hover);
+}
+.input::placeholder,
+.textarea::placeholder {
+  color: var(--ink-3);
+}
+/* Keyboard focus stays visible: it is a state ring, not a box. */
+.input:focus-visible,
+.select:focus-visible,
+.textarea:focus-visible {
+  outline-offset: 0;
+}
+.input:disabled,
+.select:disabled,
+.textarea:disabled {
+  opacity: 0.55;
+}
+.check {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-3);
+  cursor: pointer;
+}
+.check input {
+  margin: 2px 0 0;
+  width: 18px;
+  height: 18px;
+  accent-color: var(--b4);
+  flex: none;
+}
+
+/* Segmented control: a matte track; the chosen side is solid ink. */
+.segmented {
+  display: inline-flex;
+  padding: 4px;
+  border-radius: var(--r-pill);
+  background: var(--fill);
+}
+.segmented button {
+  height: 32px;
+  min-width: 112px;
+  padding: 0 var(--s-4);
+  border: 0;
+  border-radius: var(--r-pill);
+  background: transparent;
+  color: var(--ink-2);
+  font-weight: 700;
+  cursor: pointer;
+  transition:
+    background-color var(--t-fast) var(--ease),
+    color var(--t-fast) var(--ease);
+}
+.segmented button:hover {
+  color: var(--ink);
+}
+.segmented button[aria-checked="true"] {
+  background: var(--ink);
+  color: var(--card);
+}
+
+/* ---- Tags and quiet status text ---- */
+.tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 var(--s-2);
+  border-radius: var(--r-tag);
+  background: var(--fill);
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.kind {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  font-size: var(--text-row);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.kind::before {
+  content: "";
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  flex: none;
+}
+.kind--match::before {
+  background: var(--b1);
+}
+:root[data-theme="dark"] .kind--match::before {
+  background: var(--b6);
+}
+.kind--practice::before {
+  border-radius: 50%;
+  background: var(--b4);
+}
+:root[data-theme="dark"] .kind--practice::before {
+  background: var(--b7);
+}
+.kind--unknown {
+  color: var(--ink-3);
+}
+.kind--unknown::before {
+  height: 3px;
+  border-radius: 2px;
+  background: var(--ink-3);
+}
+
+/* ---- The swatch strip (signature) and the freeze ---- */
+.swatch {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 3px;
+  height: 8px;
+}
+.swatch > i {
+  border-radius: 3px;
+  background: var(--track);
+  transform-origin: left center;
+}
+.swatch > i.on:nth-child(1) { background: var(--b1); }
+.swatch > i.on:nth-child(2) { background: var(--b2); }
+.swatch > i.on:nth-child(3) { background: var(--b3); }
+.swatch > i.on:nth-child(4) { background: var(--b4); }
+.swatch > i.on:nth-child(5) { background: var(--b5); }
+.swatch > i.on:nth-child(6) { background: var(--b6); }
+.swatch > i.on:nth-child(7) { background: var(--b7); }
+/* A partly filled segment shows its share with a clip, not a width change. */
+.swatch > i.part {
+  background: var(--track);
+  position: relative;
+  overflow: hidden;
+}
+.swatch > i.part::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--part);
+  clip-path: inset(0 calc(100% - var(--p, 0%)) 0 0);
+  transition: clip-path var(--t-enter) var(--ease);
+}
+/* The freeze: each segment snaps on in order, deepest to lightest. */
+.is-freezing .swatch > i {
+  animation: freeze-step var(--t-enter) var(--ease) both;
+}
+.is-freezing .swatch > i:nth-child(1) { animation-delay: calc(var(--t-step) * 0); }
+.is-freezing .swatch > i:nth-child(2) { animation-delay: calc(var(--t-step) * 1); }
+.is-freezing .swatch > i:nth-child(3) { animation-delay: calc(var(--t-step) * 2); }
+.is-freezing .swatch > i:nth-child(4) { animation-delay: calc(var(--t-step) * 3); }
+.is-freezing .swatch > i:nth-child(5) { animation-delay: calc(var(--t-step) * 4); }
+.is-freezing .swatch > i:nth-child(6) { animation-delay: calc(var(--t-step) * 5); }
+.is-freezing .swatch > i:nth-child(7) { animation-delay: calc(var(--t-step) * 6); }
+@keyframes freeze-step {
+  from {
+    transform: scaleX(0.2);
+    opacity: 0.2;
+  }
+}
+
+/* Spinner for real network waits only */
+.spinner {
+  display: inline-block;
+  border: 2px solid var(--track); /* the spinner's ring is its shape, not an outline */
+  border-top-color: var(--ink);
+  border-radius: 50%;
+  animation: spin 800ms linear infinite;
+  flex: none;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+  }
+  .spinner {
+    animation: none;
+    border-right-color: var(--ink);
+  }
+}

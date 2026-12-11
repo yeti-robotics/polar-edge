@@ -1,4 +1,5 @@
-FROM node:24-alpine AS base
+FROM node:26.12.1-alpine AS base
+RUN npm install --global pnpm@12.15.0
 
 FROM base AS builder
 RUN apk add --no-cache libc6-compat
@@ -21,11 +22,11 @@ WORKDIR /app
 # First install the dependencies (as they change less often)
 COPY --from=builder /app/out/json/ .
 COPY --from=builder /app/out/pnpm-lock.yaml ./pnpm-lock.yaml
-RUN corepack enable
 RUN pnpm install --frozen-lockfile
 
 # Build the project
 COPY --from=builder /app/out/full/ .
+ARG NEXT_DEPLOYMENT_ID
 RUN pnpm dlx turbo run build --filter=basecamp-fe
 
 FROM base AS runner
@@ -43,4 +44,6 @@ COPY --from=installer --chown=nextjs:nodejs /app/apps/basecamp-fe/.next/standalo
 COPY --from=installer --chown=nextjs:nodejs /app/apps/basecamp-fe/.next/static ./apps/basecamp-fe/.next/static
 # COPY --from=installer --chown=nextjs:nodejs /app/apps/basecamp-fe/public ./apps/basecamp-fe/public
 
-CMD node apps/basecamp-fe/server.js
+ENV HOSTNAME=0.0.0.0
+
+CMD ["node", "apps/basecamp-fe/server.js"]

@@ -10,6 +10,9 @@ export const routes = {
   admin: {
     root: "/admin",
     members: "/admin/members",
+    member: (memberId: string) => `/admin/members/${memberId}` as const,
+    memberForm: (memberId: string, formId: string) =>
+      `/admin/members/${memberId}/forms/${formId}` as const,
     invites: "/admin/invites",
     event: "/admin/event",
     settings: "/admin/settings",
@@ -34,6 +37,15 @@ export const routes = {
     root: "/auto-path",
     create: "/auto-path/create",
     detail: (id: string) => `/auto-path/${id}` as const,
+  },
+
+  // Film Room
+  filmRoom: {
+    root: "/film-room",
+    video: (videoId: string, atSeconds?: number) =>
+      atSeconds === undefined
+        ? (`/film-room/${videoId}` as const)
+        : (`/film-room/${videoId}?t=${Math.max(0, Math.floor(atSeconds))}` as const),
   },
 
   // Forms

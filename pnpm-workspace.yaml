@@ -2,40 +2,72 @@ packages:
   - apps/*
   - packages/*
 
+allowBuilds:
+  '@swc/core': true
+  cpu-features: false
+  esbuild: true
+  necord: true
+  protobufjs: true
+  sharp: true
+  # ssh2's native binding and cpu-features are optional addons from scouting's testcontainers dependency.
+  # ssh2's binding does not compile against Node 26's V8 API.
+  ssh2: false
+  workerd: true
+
+autoInstallPeers: false
+
 catalog:
-  '@types/node': 24.10.13
-  '@types/react': ^19.2.14
-  '@types/react-dom': ^19.2.3
-  '@vitest/coverage-v8': ^4.1.3
-  ai: 6.0.65
-  next: 16.2.1
+  '@types/node': 26.6.5
+  '@types/react': ^19.2.18
+  '@types/react-dom': ^19.2.4
+  '@vitest/coverage-v8': ^4.1.12
+  ai: 7.0.153
+  next: 16.4.5
   react: 19.2.4
   react-dom: 19.2.4
   tsdown: 0.21.7
-  tsx: ^4.21.0
-  typescript: ^6.0.0
-  unplugin-swc: ^1.5.9
-  vitest: ^4.1.3
-  zod: ^4.3.6
+  tsx: ^4.23.12
+  typescript: ^6.0.3
+  unplugin-swc: ^1.5.11
+  vitest: ^4.1.12
+  zod: ^4.4.3
 
-onlyBuiltDependencies:
-  - '@swc/core'
-  - esbuild
-  - sharp
-  - workerd
+minimumReleaseAgeExclude:
+  - '@ai-sdk/gateway@4.0.126'
+  - '@ai-sdk/provider-utils@5.0.68'
+  - '@ai-sdk/provider@4.0.34'
+  - ai@7.0.153
+  - '@better-auth/core@1.7.16'
+  - '@better-auth/drizzle-adapter@1.7.16'
+  - '@better-auth/kysely-adapter@1.7.16'
+  - '@better-auth/memory-adapter@1.7.16'
+  - '@better-auth/mongo-adapter@1.7.16'
+  - '@better-auth/passkey@1.7.16'
+  - '@better-auth/prisma-adapter@1.7.16'
+  - '@better-auth/telemetry@1.7.16'
+  - better-auth@1.7.16
+  - better-call@1.4.5
 
 overrides:
-  '@hono/node-server@<1.19.10': '>=1.19.10'
-  effect@<3.20.0: '>=3.20.0'
-  esbuild@<=0.24.2: '>=0.25.0'
-  hono@<4.11.10: '>=4.11.10'
-  hono@<4.11.7: '>=4.11.7'
-  hono@<4.12.4: '>=4.12.4'
-  hono@<4.12.7: '>=4.12.7'
-  lodash@<=4.17.23: '>=4.18.0'
-  lodash@>=4.0.0 <=4.17.22: '>=4.17.23'
-  lodash@>=4.0.0 <=4.17.23: '>=4.18.0'
-  path-to-regexp@>=8.0.0 <8.4.0: '>=8.4.0'
-  picomatch@>=4.0.0 <4.0.4: '>=4.0.4'
-  vite@>=7.0.0 <=7.3.1: '>=7.3.2'
-  vite@>=7.1.0 <=7.3.1: '>=7.3.2'
+  # Testcontainers still uses Archiver 7, which pulls glob 10 through archiver-utils.
+  archiver-utils>glob@^10: 14.0.2
+  # SWC CLI 0.8.x still depends on minimatch 9.
+  '@swc/cli>minimatch@^9': 11.0.9
+  # drizzle-kit pulls the deprecated @esbuild-kit/* packages, which pin an
+  # esbuild with a dev-server CORS advisory. No upstream fix; drizzle-kit is a
+  # devDependency, so force a patched esbuild.
+  esbuild@<0.25.0: '>=0.25.0'
+  # @swc/helpers >=0.5.17 adds a `module-sync` export condition. Under pnpm's
+  # symlinked layout Next's file tracer copies only the cjs build into
+  # `.next/standalone`, but Node >=22.10 honours `module-sync` and loads the
+  # ESM build, which was never traced -- the standalone server dies at boot
+  # with MODULE_NOT_FOUND on @swc/helpers/esm/*. 0.5.15 is the last version
+  # without that condition and still exports every helper next/dist requires.
+  # Scoped to next so @swc/core keeps its own version.
+  next>@swc/helpers: 0.5.15
+  js-yaml@^4: 4.3.2
+  postcss-selector-parser@^6: 7.1.6
+  # Current @nestjs/platform-express releases pin multer 2.4.0.
+  '@nestjs/platform-express>multer': 2.5.0
+  # Current miniflare releases pin undici 7.29.1.
+  miniflare>undici: 7.30.1

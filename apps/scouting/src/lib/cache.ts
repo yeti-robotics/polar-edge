@@ -15,9 +15,14 @@ export const cacheTags = {
   activeEvent: (organizationId: string) => `active-event-${organizationId}`,
   eventTeams: (eventId: string) => `event-teams-${eventId}`,
   matchScores: (eventId: string) => `match-scores-${eventId}`,
-  teamCommentSummary: (teamNumber: number, eventId: string) =>
-    `team-comment-summary-${teamNumber}-${eventId}`,
   eventCoprs: (eventId: string) => `event-coprs-${eventId}`,
   driveRanking: (organizationId: string, eventId?: string | null) =>
     eventId ? `drive-ranking-${organizationId}-${eventId}` : `drive-ranking-${organizationId}`,
+  memberFormSummary: (eventId: string, memberId: string) =>
+    `member-form-summary-${eventId}-${memberId}`,
+  memberStandForms: (eventId: string, memberId: string) =>
+    `member-stand-forms-${eventId}-${memberId}`,
+  standFormAudit: (formId: string) => `stand-form-audit-${formId}`,
+  filmNotes: (organizationId: string) => `film-notes-${organizationId}`,
+  tbaMatchVideos: (eventCode: string) => `tba-match-videos-${eventCode}`,
 };

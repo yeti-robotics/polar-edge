@@ -33,6 +33,7 @@ jobs:
             basecamp-fe
             juice
             scouting
+            flash-freeze
             deps
           requireScope: false
           subjectPattern: ^.+$

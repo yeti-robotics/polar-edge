@@ -17,11 +17,11 @@
   "keywords": [],
   "author": "",
   "license": "ISC",
-  "packageManager": "pnpm@10.28.0",
+  "packageManager": "pnpm@12.15.0",
   "devDependencies": {
     "@repo/typescript-config": "workspace:*"
   },
   "dependencies": {
-    "@ai-sdk/openai-compatible": "^2.0.35"
+    "@ai-sdk/openai-compatible": "^3.0.30"
   }
 }

@@ -17,12 +17,15 @@
   "devDependencies": {
     "@biomejs/biome": "2.3.11",
     "@repo/vitest-config": "workspace:*",
-    "turbo": "^2.8.13",
+    "turbo": "^2.10.9",
     "typescript": "catalog:",
     "vitest": "catalog:"
   },
   "workspaces": ["apps/*", "packages/*"],
-  "packageManager": "pnpm@10.30.3",
+  "packageManager": "pnpm@12.15.0",
+  "engines": {
+    "node": ">=26 <27"
+  },
   "dependencies": {
     "next": "catalog:"
   }

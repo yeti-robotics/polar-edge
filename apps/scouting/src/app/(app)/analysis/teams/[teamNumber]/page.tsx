@@ -3,7 +3,6 @@ import { Card, CardContent, CardHeader, CardTitle } from "@repo/ui/components/ca
 import { Skeleton } from "@repo/ui/components/skeleton";
 import {
   TypographyH2,
-  TypographyH3,
   TypographyLabel,
   TypographyLarge,
   TypographyMuted,
@@ -13,11 +12,6 @@ import { and, desc, eq, isNull } from "drizzle-orm";
 import { headers } from "next/headers";
 import { Suspense } from "react";
 import { AdvancedMetricsCard } from "@/features/analysis/components/AdvancedMetricsCard";
-import {
-  AISummaryContent,
-  AISummarySkeleton,
-} from "@/features/analysis/components/AISummaryContent";
-import { AnimatedSparkles } from "@/features/analysis/components/AnimatedSparkles";
 import { ClimbMetricsCard } from "@/features/analysis/components/ClimbMetricsCard";
 import { FuelMetricsSection } from "@/features/analysis/components/FuelMetricsSection";
 import { ReliabilityMetricsCard } from "@/features/analysis/components/ReliabilityMetricsCard";
@@ -26,11 +20,12 @@ import { TeamScopeControls } from "@/features/analysis/components/TeamScopeContr
 import { SelectTeam } from "@/features/analysis/components/TeamSwitcher";
 import {
   getTeamBpsEstimate,
-  getTeamCommentSummary,
   getTeamComments,
   getTeamCycleTimeseries,
   getTeamKeyMetrics,
 } from "@/features/analysis/team-queries";
+import { TeamFilmNotesCard } from "@/features/film-room/components/TeamFilmNotesCard";
+import { getTeamFilmSummary } from "@/features/film-room/queries";
 import { DriveRatingCard } from "@/features/scouting/drive-ranking/components/DriveRatingCard";
 import { DriveRatingHistoryChart } from "@/features/scouting/drive-ranking/components/DriveRatingHistory";
 import {
@@ -103,15 +98,6 @@ async function ClimbSection({ teamNum, effectiveOrgId, effectiveEventId }: Scope
   return <ClimbMetricsCard metrics={metrics} />;
 }
 
-async function AISummarySection({ teamNum, effectiveOrgId, effectiveEventId }: ScopeProps) {
-  const result = await getTeamCommentSummary(teamNum, {
-    organizationId: effectiveOrgId,
-    eventId: effectiveEventId,
-  });
-  if (!result) return null;
-  return <AISummaryContent summary={result} />;
-}
-
 async function TeamCommentsSection({
   teamNum,
   effectiveOrgId,
@@ -173,6 +159,21 @@ async function WorkabilitySection({
 
   const summary = await getTeamWorkabilitySummary(teamNum, organizationId, effectiveEventId);
   return <TeamWorkabilityCard summary={summary} />;
+}
+
+async function FilmRoomSection({
+  teamNum,
+  organizationId,
+  effectiveEventId,
+}: {
+  teamNum: number;
+  organizationId: string | null;
+  effectiveEventId: string | null;
+}) {
+  if (!organizationId) return null;
+
+  const summary = await getTeamFilmSummary(teamNum, organizationId, effectiveEventId);
+  return <TeamFilmNotesCard summary={summary} />;
 }
 
 function PitStatCard({ label, value }: { label: string; value: React.ReactNode }) {
@@ -244,7 +245,15 @@ async function PitDataSection({ teamNum }: { teamNum: number }) {
   );
 }
 
-export default async function TeamPage({
+export default function TeamPage(props: Parameters<typeof TeamPageContent>[0]) {
+  return (
+    <Suspense fallback={<Skeleton className="h-96 w-full rounded-lg" />}>
+      <TeamPageContent {...props} />
+    </Suspense>
+  );
+}
+
+async function TeamPageContent({
   params,
   searchParams,
 }: {
@@ -346,22 +355,6 @@ export default async function TeamPage({
         </div>
       </div>
 
-      {/* ── AI Summary ────────────────────────────────────────── */}
-      <Card className="gap-y-3 border-primary/20 bg-gradient-to-b from-primary/[0.03] to-transparent">
-        <CardHeader>
-          <div className="flex items-center gap-2">
-            <AnimatedSparkles />
-            <TypographyH3>AI Summary</TypographyH3>
-          </div>
-          <TypographyMuted>AI-generated analysis based on scout observations</TypographyMuted>
-        </CardHeader>
-        <CardContent>
-          <Suspense fallback={<AISummarySkeleton />}>
-            <AISummarySection {...scopeProps} />
-          </Suspense>
-        </CardContent>
-      </Card>
-
       {/* ── Fuel Performance ──────────────────────────────────── */}
       <Suspense fallback={<Skeleton className="h-96 w-full rounded-lg" />}>
         <FuelPerformanceSection {...scopeProps} />
@@ -380,6 +373,15 @@ export default async function TeamPage({
       {/* ── Scout Comments ─────────────────────────────────────── */}
       <Suspense fallback={<Skeleton className="h-48 w-full rounded-lg" />}>
         <TeamCommentsSection {...scopeProps} isOrgAdmin={isOrgAdmin} />
+      </Suspense>
+
+      {/* ── Film Room ──────────────────────────────────────────── */}
+      <Suspense fallback={<Skeleton className="h-32 w-full rounded-lg" />}>
+        <FilmRoomSection
+          teamNum={teamNum}
+          organizationId={organizationId}
+          effectiveEventId={effectiveEventId}
+        />
       </Suspense>
 
       {/* ── Robot Profile ──────────────────────────────────────── */}

@@ -1,5 +1,113 @@
 # Changelog
 
+## [2026.26.5](https://github.com/yeti-robotics/polar-edge/compare/scouting-v2026.26.4...scouting-v2026.26.5) (2026-12-01)
+
+
+### Bug Fixes
+
+* **scouting:** explain invite rejections and log Discord OAuth outcomes ([#590](https://github.com/yeti-robotics/polar-edge/issues/590)) ([6ac4757](https://github.com/yeti-robotics/polar-edge/commit/6ac47573f8936de42080762cdf183318664b818e))
+* **scouting:** prevent crawler amplification of team analysis ([#610](https://github.com/yeti-robotics/polar-edge/issues/610)) ([2665e99](https://github.com/yeti-robotics/polar-edge/commit/2665e99da77f6ff7166f5b3a0e6ba9116fc39f51))
+
+## [2026.26.4](https://github.com/yeti-robotics/polar-edge/compare/scouting-v2026.26.3...scouting-v2026.26.4) (2026-11-06)
+
+
+### Bug Fixes
+
+* repair Next.js Docker release builds ([1860438](https://github.com/yeti-robotics/polar-edge/commit/186043835e3a54a9f908a05503ecb9e80525c554))
+
+## [2026.26.3](https://github.com/yeti-robotics/polar-edge/compare/scouting-v2026.26.2...scouting-v2026.26.3) (2026-11-06)
+
+
+### Bug Fixes
+
+* update dockerfiles ([8395a9c](https://github.com/yeti-robotics/polar-edge/commit/8395a9ca1651534f3c7d7f90af3e3adc2d6d3509))
+
+## [2026.26.2](https://github.com/yeti-robotics/polar-edge/compare/scouting-v2026.26.1...scouting-v2026.26.2) (2026-10-25)
+
+
+### Bug Fixes
+
+* **scouting:** enforce pit photo size in signed upload URL ([#600](https://github.com/yeti-robotics/polar-edge/issues/600)) ([6cb7478](https://github.com/yeti-robotics/polar-edge/commit/6cb74782948dfdc7b6e80909198cc06589c7047c))
+
+## [2026.26.1](https://github.com/yeti-robotics/polar-edge/compare/scouting-v2026.26.0...scouting-v2026.26.1) (2026-10-24)
+
+
+### Bug Fixes
+
+* **scouting:** make Plausible analytics tracking work ([#597](https://github.com/yeti-robotics/polar-edge/issues/597)) ([1ec91a2](https://github.com/yeti-robotics/polar-edge/commit/1ec91a2b5822ae74a2cb87aa10b728ee73510b91))
+
+## [2026.26.0](https://github.com/yeti-robotics/polar-edge/compare/scouting-v2026.25.0...scouting-v2026.26.0) (2026-10-22)
+
+
+### Features
+
+* **scouting:** add manual BPS fallback estimation ([#579](https://github.com/yeti-robotics/polar-edge/issues/579)) ([2b1e13c](https://github.com/yeti-robotics/polar-edge/commit/2b1e13ce3746e77bbf2e141ca5dd43403020c15b))
+
+
+### Bug Fixes
+
+* pin node versions to 24.22.1 ([#594](https://github.com/yeti-robotics/polar-edge/issues/594)) ([288060b](https://github.com/yeti-robotics/polar-edge/commit/288060bf1081d0cd834e113dbd664b3d01df6a75))
+* **scouting:** invite link base url correctly set based on env ([#591](https://github.com/yeti-robotics/polar-edge/issues/591)) ([49589e9](https://github.com/yeti-robotics/polar-edge/commit/49589e98efc992e6b3bd41c2a3104276e14797bb))
+
+## [2026.25.0](https://github.com/yeti-robotics/polar-edge/compare/scouting-v2026.24.0...scouting-v2026.25.0) (2026-10-10)
+
+
+### Features
+
+* **scouting:** add Film Room match video review ([#587](https://github.com/yeti-robotics/polar-edge/issues/587)) ([5223859](https://github.com/yeti-robotics/polar-edge/commit/5223859f72c37e2d7c3df043db4f5483253d2238))
+* **scouting:** change title of workability to synergy ([#586](https://github.com/yeti-robotics/polar-edge/issues/586)) ([228cb61](https://github.com/yeti-robotics/polar-edge/commit/228cb614eaafb3464b6c8266f32f4426518608aa))
+
+
+### Bug Fixes
+
+* fixd the pit form team number typeahead due to wrong object filtering ([#584](https://github.com/yeti-robotics/polar-edge/issues/584)) ([2f1f4bc](https://github.com/yeti-robotics/polar-edge/commit/2f1f4bc34a0ebd6baed5cd0f955a79ebb67c9d8d))
+
+## [2026.24.0](https://github.com/yeti-robotics/polar-edge/compare/scouting-v2026.23.1...scouting-v2026.24.0) (2026-09-18)
+
+
+### Features
+
+* **scouting:** update favicon ([#575](https://github.com/yeti-robotics/polar-edge/issues/575)) ([666e0a9](https://github.com/yeti-robotics/polar-edge/commit/666e0a9508532de039e67c34aceb27335d696bbb))
+
+
+### Bug Fixes
+
+* **scouting:** disable SDK checksum headers on presigned pit-photo uploads ([b9bf36e](https://github.com/yeti-robotics/polar-edge/commit/b9bf36e51f23b4e9e918ee8472b19852083d40e5))
+
+## [2026.23.1](https://github.com/yeti-robotics/polar-edge/compare/scouting-v2026.23.0...scouting-v2026.23.1) (2026-08-27)
+
+
+### Bug Fixes
+
+* **scouting:** rebuild image with the @swc/helpers pin ([1dca998](https://github.com/yeti-robotics/polar-edge/commit/1dca9983e81bc501566133b2da697f6520cfa124))
+
+## [2026.23.0](https://github.com/yeti-robotics/polar-edge/compare/scouting-v2026.22.0...scouting-v2026.23.0) (2026-08-27)
+
+
+### Features
+
+* **scouting:** import csv file for offseason matches tba ([#568](https://github.com/yeti-robotics/polar-edge/issues/568)) ([1f685c4](https://github.com/yeti-robotics/polar-edge/commit/1f685c44958b3d8e2b4f2f55831544808ee6e76a))
+
+
+### Bug Fixes
+
+* **scouting:** run lint on every CI run and fix csv test formatting ([#573](https://github.com/yeti-robotics/polar-edge/issues/573)) ([a02277a](https://github.com/yeti-robotics/polar-edge/commit/a02277a216b940bfc2973e44bcb9dd22c8ae2651))
+* **scouting:** validate CSV before creating manual event ([#572](https://github.com/yeti-robotics/polar-edge/issues/572)) ([3f69434](https://github.com/yeti-robotics/polar-edge/commit/3f69434c0e98d93c8581f43f0c35702dc3b81415))
+
+## [2026.22.0](https://github.com/yeti-robotics/polar-edge/compare/scouting-v2026.21.0...scouting-v2026.22.0) (2026-06-07)
+
+
+### Features
+
+* **scouting:** add plausible analytics tracker ([#541](https://github.com/yeti-robotics/polar-edge/issues/541)) ([24103e6](https://github.com/yeti-robotics/polar-edge/commit/24103e69a83a037ed05ab84b0d46093db8261e9f))
+
+## [2026.21.0](https://github.com/yeti-robotics/polar-edge/compare/scouting-v2026.20.2...scouting-v2026.21.0) (2026-05-02)
+
+
+### Features
+
+* **scouting:** add individual scout audit tooling ([ef02d8b](https://github.com/yeti-robotics/polar-edge/commit/ef02d8be83ccc52f726c590a936a64ddf8c18048))
+
 ## [2026.20.2](https://github.com/yeti-robotics/polar-edge/compare/scouting-v2026.20.1...scouting-v2026.20.2) (2026-04-11)
 
 

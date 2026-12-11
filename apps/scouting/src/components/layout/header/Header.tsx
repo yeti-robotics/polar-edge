@@ -37,6 +37,10 @@ const navItems = [
     label: "Picklist",
     href: routes.picklist.root,
   },
+  {
+    label: "Film Room",
+    href: routes.filmRoom.root,
+  },
 ];
 
 function OrganizationSelectorFallback() {
@@ -118,7 +122,7 @@ async function ConditionalNavItems() {
   const items = [
     ...(isScoutLeadOrAbove(activeMember.role)
       ? [
-          { label: "Workability", href: routes.forms.workability },
+          { label: "Synergy", href: routes.forms.workability },
           { label: "Drive Ranking", href: routes.forms.driveRanking },
         ]
       : []),
