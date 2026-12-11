@@ -102,6 +102,7 @@ jobs:
         run: pnpm test:rust
 
       - name: Benchmark (SPEC.md section 9)
+        if: github.event_name != 'pull_request'
         run: cargo run --release --manifest-path src-tauri/Cargo.toml --example bench
 
       - name: Build unsigned app and installers
