@@ -81,6 +81,41 @@ async fn uploads_verify_and_land_in_the_year_folder() {
 }
 
 #[tokio::test]
+async fn the_same_bytes_upload_again_after_the_uploaded_log_left_drive() {
+    let dir = tempfile::tempdir().unwrap();
+    let drive = FakeDrive::new("casey@team.org");
+    let lib = app_library(drive.clone(), dir.path());
+    let (sink, _) = events();
+    let queue = Arc::new(Queue::new(2, 0, sink));
+    let bytes = big(300_000, 7);
+    let first = stage(&lib, &queue, "FRC_20260321_141503_NCWAK_Q12.wpilog", &bytes);
+    wait_idle(&lib, &queue).await;
+    let done = lib.index.job(&first.id).unwrap().unwrap();
+    assert_eq!(done.state, JobState::Done, "{:?}", done.error);
+
+    // Someone trashes it in Drive and the catalog catches up.
+    let id = done.drive_file_id.clone().unwrap();
+    drive.trash_file(&id).await.unwrap();
+    lib.index.apply_remote(&[], std::slice::from_ref(&id)).unwrap();
+    assert!(lib.index.log_with_md5(&first.md5).unwrap().is_none());
+
+    let again = stage(&lib, &queue, "FRC_20260321_141503_NCWAK_Q12.wpilog", &bytes);
+    assert_ne!(again.state, JobState::Duplicate, "a finished upload is not a pending one");
+    wait_idle(&lib, &queue).await;
+    let redone = lib.index.job(&again.id).unwrap().unwrap();
+    assert_eq!(redone.state, JobState::Done, "{:?}", redone.error);
+
+    // Still deduplicated while the first copy is waiting to upload.
+    drive.fail_next_requests(1000);
+    let other = big(300_000, 9);
+    let a = stage(&lib, &queue, "FRC_20260322_101010_NCWAK_Q13.wpilog", &other);
+    let b = stage(&lib, &queue, "FRC_20260322_101010_NCWAK_Q13.wpilog", &other);
+    assert_ne!(a.state, JobState::Duplicate);
+    assert_eq!(b.state, JobState::Duplicate, "same bytes already queued");
+    drive.fail_next_requests(0);
+}
+
+#[tokio::test]
 async fn an_uploaded_log_carries_its_mode_times_and_serial_into_drive() {
     let dir = tempfile::tempdir().unwrap();
     let drive = FakeDrive::new("casey@team.org");
