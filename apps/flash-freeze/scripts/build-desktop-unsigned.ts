@@ -18,6 +18,8 @@ if (process.argv[2] === "bundle") {
     cwd: app,
     env: {
       ...process.env,
+      // The disk-image bundler reads CI separately from Tauri's --ci option.
+      CI: "true",
       CARGO_TARGET_DIR: fileURLToPath(new URL("target/unsigned/", crate)),
       FLASHFREEZE_SKIP_GOOGLE_OAUTH: "1",
     },
