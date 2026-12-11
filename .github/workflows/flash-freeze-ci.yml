@@ -53,6 +53,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     env:
+      CARGO_INCREMENTAL: "0"
       CARGO_TARGET_DIR: ${{ github.workspace }}/apps/flash-freeze/src-tauri/target/unsigned
     defaults:
       run:
@@ -71,12 +72,7 @@ jobs:
         with:
           components: rustfmt, clippy
 
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: apps/flash-freeze/src-tauri -> target/unsigned
-          key: ${{ matrix.os }}
-
-      - name: Restore Turbo desktop build cache
+      - name: Restore Turbo native cache
         uses: actions/cache@v4
         with:
           path: .turbo/cache
@@ -93,20 +89,23 @@ jobs:
       - name: TypeScript typecheck
         run: pnpm typecheck
 
-      - name: Rust format and lint
-        run: |
-          cargo fmt --manifest-path src-tauri/Cargo.toml --check
-          cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
+      - name: Check for native Turbo cache hits
+        id: native-cache
+        run: pnpm ci:native plan
 
-      - name: Rust tests (no Google account or robot needed)
-        run: pnpm test:rust
+      - name: Restore Cargo cache
+        if: steps.native-cache.outputs.needs-cargo == 'true' || github.event_name != 'pull_request'
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/flash-freeze/src-tauri -> target/unsigned
+          key: ${{ matrix.os }}
+
+      - name: Run Rust checks and build unsigned installers
+        run: pnpm ci:native
 
       - name: Benchmark (SPEC.md section 9)
         if: github.event_name != 'pull_request'
         run: cargo run --release --manifest-path src-tauri/Cargo.toml --example bench
-
-      - name: Build unsigned app and installers
-        run: pnpm build:desktop:unsigned
 
       - name: Smoke test the built app (macOS)
         if: runner.os == 'macOS'

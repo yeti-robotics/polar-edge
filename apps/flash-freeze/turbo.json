@@ -6,6 +6,28 @@
       "passThroughEnv": ["CARGO_HOME", "RUSTUP_HOME"],
       "outputs": ["src-tauri/target/unsigned/release/bundle/**"]
     },
+    "check:rust": {
+      "inputs": [
+        "src-tauri/**",
+        "!src-tauri/target/**",
+        "!src-tauri/gen/**",
+        "!src-tauri/google-oauth.json",
+        "scripts/native-ci.ts",
+        "$TURBO_ROOT$/rust-toolchain*",
+        "$TURBO_ROOT$/.cargo/config*"
+      ],
+      "env": [
+        "FLASHFREEZE_RUST_CHECK_TOOLCHAIN",
+        "FLASHFREEZE_SKIP_GOOGLE_OAUTH",
+        "CARGO_INCREMENTAL",
+        "CARGO_ENCODED_RUSTFLAGS",
+        "RUSTFLAGS",
+        "RUSTDOCFLAGS",
+        "RUSTUP_TOOLCHAIN"
+      ],
+      "passThroughEnv": ["CARGO_HOME", "CARGO_TARGET_DIR", "RUSTUP_HOME"],
+      "outputs": []
+    },
     "test": {
       "outputs": []
     }
