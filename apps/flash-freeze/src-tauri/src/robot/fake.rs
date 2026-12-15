@@ -11,6 +11,7 @@ use std::time::Duration;
 use md5::{Digest, Md5};
 use tokio::io::AsyncWriteExt;
 
+use super::profiles::{default_profile, HostOs};
 use super::{login_refused_message, LogSource, Profile, RobotFile};
 use crate::error::{Error, Result};
 use crate::logmeta::{is_log_file, Controller};
@@ -59,12 +60,14 @@ impl FakeRobot {
 
     /// A roboRIO for team 3506 as WPILib documents it.
     pub fn roborio() -> Self {
-        Self::new(Controller::Roborio, &["roboRIO-3506-FRC.local", "172.22.11.2"], "lvuser", "")
+        let profile = default_profile(Controller::Roborio, 3506, HostOs::current());
+        Self::new(profile.controller, &["roboRIO-3506-FRC.local", "172.22.11.2"], &profile.username, &profile.password)
     }
 
     /// A Systemcore as the 2027 docs describe it.
     pub fn systemcore() -> Self {
-        Self::new(Controller::Systemcore, &["robot.local", "172.30.0.1"], "systemcore", "systemcore")
+        let profile = default_profile(Controller::Systemcore, 3506, HostOs::current());
+        Self::new(profile.controller, &["robot.local", "172.30.0.1"], &profile.username, &profile.password)
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, State> {
