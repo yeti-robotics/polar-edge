@@ -27,18 +27,57 @@ pub fn spawn_all(app: AppHandle) {
     spawn_ds_watch(app);
 }
 
+/// The longest the catalog poller waits between tries while Drive is unreachable.
+const POLL_OFFLINE_MAX: Duration = Duration::from_secs(120);
+
+/// How long to wait before the next catalog poll. A network failure doubles the
+/// wait (up to `POLL_OFFLINE_MAX`) so a PC with no internet, like one on the
+/// robot's network in the pits, isn't retrying Drive every few seconds; anything
+/// else goes back to the normal rhythm.
+fn next_poll_wait(current: Duration, network_down: bool) -> Duration {
+    if network_down {
+        (current * 2).min(POLL_OFFLINE_MAX)
+    } else {
+        POLL
+    }
+}
+
+/// A quick check that Google can be reached at all, so an offline poll costs one
+/// short connect instead of Drive's full retry sequence.
+async fn drive_reachable() -> bool {
+    let connect = tokio::net::TcpStream::connect(("www.googleapis.com", 443));
+    matches!(tokio::time::timeout(Duration::from_secs(3), connect).await, Ok(Ok(_)))
+}
+
 fn spawn_catalog_poller(app: AppHandle) {
     tauri::async_runtime::spawn(async move {
+        let mut wait = POLL;
+        let mut offline = false;
         loop {
             let state = app.state::<AppState>();
             if state.library.read().await.is_some() {
-                match state.refresh_catalog(&app).await {
-                    Ok(_) => {}
-                    Err(Error::SignInExpired) => state.expire_sign_in(&app).await,
-                    Err(e) => tracing::warn!(%e, "catalog refresh failed"),
+                if offline && !drive_reachable().await {
+                    wait = next_poll_wait(wait, true);
+                } else {
+                    match state.refresh_catalog(&app).await {
+                        Ok(_) => {
+                            offline = false;
+                            wait = POLL;
+                        }
+                        Err(Error::SignInExpired) => {
+                            state.expire_sign_in(&app).await;
+                            offline = false;
+                            wait = POLL;
+                        }
+                        Err(e) => {
+                            offline = matches!(e, Error::Network(_));
+                            wait = next_poll_wait(wait, offline);
+                            tracing::warn!(%e, retry_in_secs = wait.as_secs(), "catalog refresh failed");
+                        }
+                    }
                 }
             }
-            tokio::time::sleep(POLL).await;
+            tokio::time::sleep(wait).await;
         }
     });
 }
@@ -70,6 +109,15 @@ pub async fn scan_now(app: &AppHandle) -> crate::error::Result<usize> {
     let _g = state.robot_lock.lock().await;
     let conn = env.connect(&profile).await?;
     let settle = if matches!(env, RobotEnv::Fake(_)) { Duration::ZERO } else { Duration::from_secs(2) };
+    // Uploads verify after the pull that queued them, so cleanup has to happen on
+    // later looks at the robot too, not only at the end of the pull.
+    if cfg.free_robot_space {
+        match crate::robot::pull::free_space(&conn, &lib).await {
+            Ok(0) => {}
+            Ok(n) => tracing::info!(freed = n, "freed robot space after uploads verified"),
+            Err(e) => tracing::warn!(%e, "could not free robot space"),
+        }
+    }
     let logs = crate::robot::pull::scan(&conn, &lib, &PullOptions { skip_temp: cfg.skip_temp, settle }).await?;
     let new = logs.iter().filter(|l| l.status == Status::New).count();
     let total = logs.len();
@@ -175,4 +223,21 @@ fn spawn_ds_watch(app: AppHandle) {
             tokio::time::sleep(DS_POLL).await;
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_poll_backs_off_while_offline_and_recovers_at_once() {
+        let mut wait = POLL;
+        let mut seen = Vec::new();
+        for _ in 0..6 {
+            wait = next_poll_wait(wait, true);
+            seen.push(wait.as_secs());
+        }
+        assert_eq!(seen, [20, 40, 80, 120, 120, 120], "doubles, then holds at the cap");
+        assert_eq!(next_poll_wait(wait, false), POLL, "back to normal once Drive answers");
+    }
 }

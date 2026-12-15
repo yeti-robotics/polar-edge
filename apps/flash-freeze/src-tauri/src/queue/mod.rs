@@ -226,8 +226,9 @@ impl Queue {
     }
 
     /// Add a staged file to the queue. If the same bytes are already in Drive
-    /// (or already queued), the job is recorded as a duplicate and the staged
-    /// copy is removed.
+    /// (or already waiting to upload), the job is recorded as a duplicate and
+    /// the staged copy is removed. A finished upload doesn't count: if its file
+    /// has since left Drive, the same bytes must be uploadable again.
     #[allow(clippy::too_many_arguments)]
     pub fn enqueue<D: DriveApi>(
         &self,
@@ -243,11 +244,10 @@ impl Queue {
         if let Some(existing) = lib.index.log_with_md5(md5)? {
             job.state = JobState::Duplicate;
             job.duplicate_of = Some(existing.id);
-        } else if let Some(other) = lib
-            .index
-            .jobs()?
-            .into_iter()
-            .find(|j| j.md5 == md5 && !matches!(j.state, JobState::Cancelled | JobState::Failed | JobState::Duplicate))
+        } else if let Some(other) =
+            lib.index.jobs()?.into_iter().find(|j| {
+                j.md5 == md5 && matches!(j.state, JobState::Queued | JobState::Uploading | JobState::Verifying | JobState::Paused)
+            })
         {
             job.state = JobState::Duplicate;
             job.duplicate_of = other.drive_file_id.or(Some(other.id));

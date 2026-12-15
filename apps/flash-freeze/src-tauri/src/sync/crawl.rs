@@ -3,7 +3,7 @@
 //! a few dozen folders per request, then Drive's change feed is followed and
 //! only changes inside the tree are kept.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use crate::drive::{DriveApi, RemoteFile};
 use crate::error::Result;
@@ -115,22 +115,29 @@ pub async fn poll_changes<D: DriveApi>(drive: &D, index: &Index, scope: Option<&
 
 /// Keep only changes that belong to the logs tree.
 ///
-/// Returns (items to store, ids to drop, folders newly inside the tree). A
-/// change belongs if its parent is the root or a known folder; a page can list
-/// a child before its new parent folder, so this repeats until nothing more
-/// joins. Known items that were trashed or moved out of the tree are dropped.
+/// Returns (items to store, ids to drop, folders newly inside the tree).
+/// Membership is decided from where everything is *after* this page: the
+/// catalog's parent links, overlaid with the page's new ones. An item belongs
+/// if walking up from it reaches the root. That way a child edited in the same
+/// page as its folder's move is judged by the folder's new place, a page that
+/// lists a child before its new parent folder still works, and anything known
+/// whose path to the root is now cut (moved out, trashed, or under a folder
+/// that was) is dropped.
 fn filter_changes(index: &Index, root_id: &str, changes: Vec<crate::drive::Change>) -> Result<(Vec<RemoteFile>, Vec<String>, Vec<String>)> {
     let edges = index.tree_edges()?;
     let known: HashSet<String> = edges.iter().map(|e| e.0.clone()).collect();
-    let mut in_tree: HashSet<String> = edges.iter().filter(|e| e.2).map(|e| e.0.clone()).collect();
-    in_tree.insert(root_id.to_string());
+    let mut parent_of: HashMap<String, Option<String>> = edges.iter().map(|e| (e.0.clone(), e.1.clone())).collect();
 
     let mut candidates: Vec<RemoteFile> = Vec::new();
     let mut removals: HashSet<String> = HashSet::new();
     for c in changes {
         match c.file {
-            Some(f) if !c.removed && !f.trashed => candidates.push(f),
+            Some(f) if !c.removed && !f.trashed => {
+                parent_of.insert(f.id.clone(), f.parent.clone());
+                candidates.push(f);
+            }
             _ => {
+                parent_of.remove(&c.file_id);
                 if known.contains(&c.file_id) {
                     removals.insert(c.file_id);
                 }
@@ -139,52 +146,45 @@ fn filter_changes(index: &Index, root_id: &str, changes: Vec<crate::drive::Chang
     }
 
     let mut accepted: Vec<RemoteFile> = Vec::new();
-    loop {
-        let before = accepted.len();
-        candidates.retain(|f| {
-            if f.parent.as_ref().is_some_and(|p| in_tree.contains(p)) {
-                if f.is_folder() {
-                    in_tree.insert(f.id.clone());
-                }
-                accepted.push(f.clone());
-                false
-            } else {
-                true
-            }
-        });
-        if accepted.len() == before {
-            break;
-        }
-    }
-    // What's left isn't in the tree. If we knew it, it was moved out.
     for f in candidates {
-        if known.contains(&f.id) {
+        if reaches_root(&f.id, &parent_of, root_id) {
+            accepted.push(f);
+        } else if known.contains(&f.id) {
+            // What's left isn't in the tree. If we knew it, it was moved out.
             removals.insert(f.id);
         }
     }
 
-    let new_folders = accepted.iter().filter(|f| f.is_folder() && !known.contains(&f.id)).map(|f| f.id.clone()).collect();
-    // A moved-out folder takes its children with it; drop those we know of.
-    let mut removals: Vec<String> = removals.into_iter().collect();
+    // Known items under a folder that left the tree, or were trashed, go too,
+    // unless this page put them somewhere inside the tree (they're accepted).
     let accepted_ids: HashSet<&str> = accepted.iter().map(|f| f.id.as_str()).collect();
-    let drop_children = descendants_of(&edges, &removals);
-    removals.extend(drop_children.into_iter().filter(|id| !accepted_ids.contains(id.as_str())));
+    let tree_cut = edges.iter().any(|e| e.2 && !reaches_root(&e.0, &parent_of, root_id));
+    if tree_cut {
+        for (id, _, _) in &edges {
+            if !accepted_ids.contains(id.as_str()) && !removals.contains(id) && !reaches_root(id, &parent_of, root_id) {
+                removals.insert(id.clone());
+            }
+        }
+    }
+
+    let new_folders = accepted.iter().filter(|f| f.is_folder() && !known.contains(&f.id)).map(|f| f.id.clone()).collect();
+    let mut removals: Vec<String> = removals.into_iter().collect();
     removals.sort();
-    removals.dedup();
     Ok((accepted, removals, new_folders))
 }
 
-/// Known items inside any of `folders`, at any depth.
-fn descendants_of(edges: &[(String, Option<String>, bool)], folders: &[String]) -> Vec<String> {
-    let mut out = Vec::new();
-    let mut frontier: HashSet<&str> = folders.iter().map(String::as_str).collect();
-    while !frontier.is_empty() {
-        let next: Vec<&(String, Option<String>, bool)> =
-            edges.iter().filter(|e| e.1.as_deref().is_some_and(|p| frontier.contains(p))).collect();
-        out.extend(next.iter().map(|e| e.0.clone()));
-        frontier = next.iter().filter(|e| e.2).map(|e| e.0.as_str()).collect();
+/// Whether following parents up from `id` ends at the logs root.
+fn reaches_root(id: &str, parent_of: &HashMap<String, Option<String>>, root_id: &str) -> bool {
+    let mut cur = id;
+    // A parent loop (shouldn't exist in Drive) ends as "not in the tree".
+    for _ in 0..=parent_of.len() {
+        match parent_of.get(cur) {
+            Some(Some(p)) if p == root_id => return true,
+            Some(Some(p)) => cur = p,
+            _ => return false,
+        }
     }
-    out
+    false
 }
 
 #[cfg(test)]
@@ -272,5 +272,87 @@ mod tests {
         assert_eq!(ix.log_count().unwrap(), 0, "a failed poll changes nothing");
         poll_changes(&drive, &ix, None, &root).await.unwrap();
         assert_eq!(ix.log_count().unwrap(), 1, "the change is not lost");
+    }
+
+    fn folder(id: &str, parent: &str) -> RemoteFile {
+        let mut f = crate::index::tests::remote(id, parent, id);
+        f.mime_type = crate::drive::FOLDER_MIME.into();
+        f.md5 = None;
+        f
+    }
+
+    fn upsert(f: RemoteFile) -> crate::drive::Change {
+        crate::drive::Change { file_id: f.id.clone(), removed: false, file: Some(f) }
+    }
+
+    fn tree() -> Index {
+        // root > a > (f > log), root > b
+        let ix = Index::in_memory().unwrap();
+        let log = crate::index::tests::remote("log", "f", "FRC_20260315_183012.wpilog");
+        ix.apply_remote(&[folder("a", "root"), folder("b", "root"), folder("f", "a"), log], &[]).unwrap();
+        ix
+    }
+
+    fn sorted(mut v: Vec<String>) -> Vec<String> {
+        v.sort();
+        v
+    }
+
+    #[test]
+    fn a_folder_moved_out_takes_children_edited_in_the_same_page() {
+        let ix = tree();
+        let mut moved = folder("f", "elsewhere");
+        moved.name = "renamed".into();
+        let edited = crate::index::tests::remote("log", "f", "FRC_20260315_183012.wpilog");
+        let (accepted, removals, new_folders) = filter_changes(&ix, "root", vec![upsert(edited), upsert(moved)]).unwrap();
+        assert!(accepted.is_empty(), "neither the folder nor its edited log belongs any more");
+        assert_eq!(removals, ["f", "log"]);
+        assert!(new_folders.is_empty());
+    }
+
+    #[test]
+    fn a_folder_moved_out_drops_its_untouched_children_too() {
+        let ix = tree();
+        let (accepted, removals, _) = filter_changes(&ix, "root", vec![upsert(folder("f", "elsewhere"))]).unwrap();
+        assert!(accepted.is_empty());
+        assert_eq!(sorted(removals), ["f", "log"]);
+    }
+
+    #[test]
+    fn a_folder_moved_back_in_keeps_its_children_even_when_listed_first() {
+        let ix = Index::in_memory().unwrap();
+        ix.apply_remote(&[folder("a", "root")], &[]).unwrap();
+        let log = crate::index::tests::remote("log", "f", "FRC_20260315_183012.wpilog");
+        let (accepted, removals, new_folders) = filter_changes(&ix, "root", vec![upsert(log), upsert(folder("f", "a"))]).unwrap();
+        assert_eq!(sorted(accepted.iter().map(|f| f.id.clone()).collect()), ["f", "log"]);
+        assert!(removals.is_empty());
+        assert_eq!(new_folders, ["f"]);
+    }
+
+    #[test]
+    fn a_folder_moved_within_the_tree_keeps_its_children() {
+        let ix = tree();
+        let (accepted, removals, new_folders) = filter_changes(&ix, "root", vec![upsert(folder("f", "b"))]).unwrap();
+        assert_eq!(accepted.len(), 1);
+        assert!(removals.is_empty(), "{removals:?}");
+        assert!(new_folders.is_empty());
+    }
+
+    #[test]
+    fn a_trashed_folder_takes_its_children() {
+        let ix = tree();
+        let gone = crate::drive::Change { file_id: "a".into(), removed: true, file: None };
+        let (accepted, removals, _) = filter_changes(&ix, "root", vec![gone]).unwrap();
+        assert!(accepted.is_empty());
+        assert_eq!(sorted(removals), ["a", "f", "log"]);
+    }
+
+    #[test]
+    fn a_child_moved_out_of_a_dead_folder_into_the_tree_survives() {
+        let ix = tree();
+        let rescued = crate::index::tests::remote("log", "b", "FRC_20260315_183012.wpilog");
+        let (accepted, removals, _) = filter_changes(&ix, "root", vec![upsert(folder("f", "elsewhere")), upsert(rescued)]).unwrap();
+        assert_eq!(accepted.iter().map(|f| f.id.as_str()).collect::<Vec<_>>(), ["log"]);
+        assert_eq!(removals, ["f"]);
     }
 }
