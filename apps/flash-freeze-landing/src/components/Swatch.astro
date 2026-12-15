@@ -1,10 +1,12 @@
 ---
 // The signature: seven guideline blues, deepest to lightest. `fill` is how many are on.
+// biome-ignore lint/correctness/noUnusedVariables: used in Astro template below
 interface Props {
   id?: string;
   fill?: number;
   label?: string;
 }
+// biome-ignore lint/correctness/noUnusedVariables: used in Astro template below
 const { id, fill = 0, label } = Astro.props;
 ---
 <div

@@ -4,21 +4,30 @@ import "@fontsource-variable/space-grotesk";
 import "@fontsource/space-mono/400.css";
 import "../styles/tokens.css";
 import "../styles/base.css";
+// biome-ignore lint/correctness/noUnusedImports: used in Astro template below
 import { Image } from "astro:assets";
+// biome-ignore lint/correctness/noUnusedImports: used in Astro template below
 import logo from "../assets/yeti-logo.png";
+// biome-ignore lint/correctness/noUnusedImports: used in Astro template below
 import Arrow from "../components/Arrow.astro";
 import { site } from "../site";
 
+// biome-ignore lint/correctness/noUnusedVariables: used in Astro template below
 interface Props {
   title: string;
   description: string;
 }
+// biome-ignore lint/correctness/noUnusedVariables: used in Astro template below
 const { title, description } = Astro.props;
 const path = Astro.url.pathname.replace(/\/$/, "") || "/";
+// biome-ignore lint/correctness/noUnusedVariables: used in Astro template below
 const canonical = new URL(path, Astro.site).href;
+// biome-ignore lint/correctness/noUnusedVariables: used in Astro template below
 const fullTitle =
   path === "/" ? `${site.name}: robot logs, frozen in Drive` : `${title} | ${site.name}`;
+// biome-ignore lint/correctness/noUnusedVariables: used in Astro template below
 const year = new Date().getFullYear();
+// biome-ignore lint/correctness/noUnusedVariables: used in Astro template below
 const here = (p: string) => (path === p ? "page" : undefined);
 ---
 <!doctype html>

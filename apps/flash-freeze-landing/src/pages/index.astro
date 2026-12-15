@@ -1,18 +1,26 @@
 ---
 import "../styles/home.css";
+// biome-ignore lint/correctness/noUnusedImports: used in Astro template below
 import { Image } from "astro:assets";
+// biome-ignore lint/correctness/noUnusedImports: used in Astro template below
 import mascot from "../assets/yeti-mascot.png";
+// biome-ignore lint/correctness/noUnusedImports: used in Astro template below
 import Arrow from "../components/Arrow.astro";
+// biome-ignore lint/correctness/noUnusedImports: used in Astro template below
 import Swatch from "../components/Swatch.astro";
+// biome-ignore lint/correctness/noUnusedImports: used in Astro template below
 import Base from "../layouts/Base.astro";
+// biome-ignore lint/correctness/noUnusedImports: used in Astro template below
 import { site } from "../site";
 
+// biome-ignore lint/correctness/noUnusedVariables: used in Astro template below
 const steps = [
   { id: "pull", name: "Pull" },
   { id: "upload", name: "Upload" },
   { id: "find", name: "Find" },
   { id: "open", name: "Open" },
 ];
+// biome-ignore lint/correctness/noUnusedVariables: used in Astro template below
 const check = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>`;
 ---
 <Base

@@ -1,14 +1,18 @@
 ---
 import "../styles/legal.css";
+// biome-ignore lint/correctness/noUnusedImports: used in Astro template below
 import { site } from "../site";
+// biome-ignore lint/correctness/noUnusedImports: used in Astro template below
 import Base from "./Base.astro";
 
+// biome-ignore lint/correctness/noUnusedVariables: used in Astro template below
 interface Props {
   title: string;
   description: string;
   summary: string;
   toc: { id: string; label: string }[];
 }
+// biome-ignore lint/correctness/noUnusedVariables: used in Astro template below
 const { title, description, summary, toc } = Astro.props;
 ---
 <Base title={title} description={description}>
