@@ -1,0 +1,100 @@
+/*
+ * Flash Freeze landing tokens. Mirrors apps/flash-freeze/src/styles/tokens.css
+ * (the Guidebook direction); keep the two in step. Only the web-scale type
+ * sizes are new, because a landing page reads at arm's length, not in a pane.
+ */
+
+:root {
+  --b1: #164664; /* Dark Prussian Blue */
+  --b2: #145378; /* Deep Teal */
+  --b3: #146290; /* Ocean Blue */
+  --b4: #177ab2; /* Cerulean */
+  --b5: #2599d2; /* Bright Cyan */
+  --b6: #54b6e5; /* YETI Blue */
+  --b7: #8accef; /* Light Ice Blue */
+
+  --font-sans: "Libre Franklin Variable", "Libre Franklin", system-ui, sans-serif;
+  --font-num: "Space Grotesk Variable", "Space Grotesk", var(--font-sans);
+  --font-mono: "Space Mono", ui-monospace, monospace;
+
+  /* Type: 1.25 scale from a 17px body, plus fluid poster sizes */
+  --text-sm: 13px;
+  --text-base: 15px;
+  --text-body: 17px;
+  --text-lead: clamp(18px, 1.2vw + 12px, 21px);
+  --text-h3: 21px;
+  --text-h2: clamp(30px, 3vw + 14px, 48px);
+  --text-poster: clamp(44px, 6.4vw + 14px, 104px);
+
+  /* Space: 4px grid */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 20px;
+  --s-6: 24px;
+  --s-8: 32px;
+  --s-10: 40px;
+  --s-12: 48px;
+  --s-16: 64px;
+  --s-24: 96px;
+  --s-32: 128px;
+
+  --r-tag: 6px;
+  --r-control: 10px;
+  --r-card: 14px;
+  --r-sheet: 20px;
+  --r-pill: 999px;
+  --edge: 5px; /* the guide's accent bar and rule */
+
+  --page: 1200px;
+  --gutter: clamp(20px, 4vw, 48px);
+
+  --ease: cubic-bezier(0.22, 0.9, 0.24, 1);
+  --t-fast: 150ms;
+  --t-enter: 220ms;
+  --t-reveal: 640ms;
+  --t-step: 40ms;
+}
+
+:root {
+  color-scheme: light dark;
+  --paper: #eef0f3;
+  --card: #ffffff;
+  --card-2: #f6f7f9;
+  --fill: rgba(17, 17, 17, 0.05);
+  --fill-hover: rgba(17, 17, 17, 0.09);
+  --hairline: rgba(0, 0, 0, 0.06);
+  --ink: #111111;
+  --ink-2: #4b5259;
+  --ink-3: #61676e;
+  --accent: var(--b6);
+  --accent-ink: var(--b3);
+  --accent-display: var(--b4);
+  --on-accent: #111111;
+  --focus: var(--b4);
+  --track: rgba(17, 17, 17, 0.08);
+  --logo-plate: transparent;
+  --circle: rgba(84, 182, 229, 0.16);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #0e0f11;
+    --card: #18191c;
+    --card-2: #1f2124;
+    --fill: rgba(255, 255, 255, 0.06);
+    --fill-hover: rgba(255, 255, 255, 0.1);
+    --hairline: rgba(255, 255, 255, 0.06);
+    --ink: #f5f6f7;
+    --ink-2: #b9bec4;
+    --ink-3: #8f959c;
+    --accent-ink: var(--b6);
+    --accent-display: var(--b6);
+    --focus: var(--b7);
+    --track: rgba(255, 255, 255, 0.1);
+    /* The logo has no white version, so on dark it sits on a white plate. */
+    --logo-plate: #ffffff;
+    --circle: rgba(84, 182, 229, 0.1);
+  }
+}

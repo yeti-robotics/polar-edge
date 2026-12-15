@@ -1,0 +1,543 @@
+/* Home page: the title page, the four steps, the facts, and the data promise. */
+
+section {
+  position: relative;
+}
+
+/* ---- Hero: a title page with the guide's overlapping circles ---- */
+.hero {
+  padding: var(--s-16) 0 var(--s-24);
+  overflow: clip;
+}
+.hero__grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: var(--s-12);
+  align-items: center;
+}
+.hero__copy {
+  display: grid;
+  gap: var(--s-6);
+  justify-items: start;
+}
+.poster {
+  font-size: var(--text-poster);
+  font-weight: 800;
+  line-height: 0.92;
+  letter-spacing: -0.025em;
+  text-transform: uppercase;
+}
+.poster > span {
+  display: block;
+}
+.poster__accent {
+  color: var(--accent-display);
+}
+.lead {
+  max-width: 36ch;
+  color: var(--ink-2);
+  font-size: var(--text-lead);
+  line-height: 1.5;
+}
+.lead code {
+  color: var(--ink);
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-3);
+  margin-top: var(--s-2);
+}
+.hero__meta {
+  color: var(--ink-3);
+  font-size: var(--text-sm);
+}
+
+/* Entrance, once: poster lines rise in order, then the sheet settles. */
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+}
+.js .hero [data-enter] {
+  animation: rise 720ms var(--ease) both;
+  animation-delay: calc(var(--n, 0) * 70ms + 80ms);
+}
+
+.hero__art {
+  position: relative;
+  margin: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  place-items: center;
+  min-height: 460px;
+}
+.circles {
+  position: absolute;
+  inset: -10% -30% -10% -10%;
+  pointer-events: none;
+}
+.circles i {
+  position: absolute;
+  border-radius: 50%;
+  background: var(--circle);
+}
+.circles i:nth-child(1) {
+  width: 62%;
+  aspect-ratio: 1;
+  left: 18%;
+  top: 2%;
+  --dy: -60px;
+}
+.circles i:nth-child(2) {
+  width: 44%;
+  aspect-ratio: 1;
+  left: 52%;
+  top: 40%;
+  --dy: -120px;
+}
+.circles i:nth-child(3) {
+  width: 28%;
+  aspect-ratio: 1;
+  left: 6%;
+  top: 58%;
+  --dy: -30px;
+}
+/* The circles drift at different speeds as the page scrolls (where supported). */
+@keyframes drift {
+  to {
+    transform: translateY(var(--dy));
+  }
+}
+@supports (animation-timeline: scroll()) {
+  .circles i {
+    animation: drift linear both;
+    animation-timeline: scroll(root);
+    animation-range: 0 100vh;
+  }
+}
+
+/* The product sheet: a borderless card on the desk, like the app's Uploads view. */
+.sheet {
+  position: relative;
+  width: min(100%, 480px);
+  grid-template-columns: minmax(0, 1fr);
+  padding: var(--s-6);
+  border-radius: var(--r-sheet);
+  background: var(--card);
+  display: grid;
+  gap: var(--s-5);
+}
+.sheet__head {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  text-transform: uppercase;
+  line-height: 1;
+}
+.sheet__head::before {
+  content: "";
+  width: var(--edge);
+  height: 1em;
+  border-radius: var(--r-pill);
+  background: var(--accent);
+}
+.sheet__meta {
+  margin-left: auto;
+  color: var(--ink-2);
+  font-family: var(--font-num);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  text-transform: none;
+}
+.upload {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s-2);
+  padding: var(--s-4);
+  border-radius: var(--r-card);
+  background: var(--card-2);
+}
+.upload__name {
+  overflow: hidden;
+  font-size: 13px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.upload__row {
+  align-items: baseline;
+  white-space: nowrap;
+  display: flex;
+  justify-content: space-between;
+  gap: var(--s-3);
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+.upload__state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink);
+  font-weight: 600;
+}
+.upload__state svg {
+  color: var(--accent-ink);
+  opacity: 0;
+  transform: scale(0.6);
+  transition:
+    opacity var(--t-enter) var(--ease),
+    transform var(--t-enter) var(--ease);
+}
+.upload.is-done .upload__state svg {
+  opacity: 1;
+  transform: none;
+}
+.done-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  padding: 0 var(--s-1);
+  list-style: none;
+}
+.done-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--s-3);
+  padding: var(--s-3) 0;
+  border-top: 1px solid var(--hairline);
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+.done-list .mono {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+@media (max-width: 900px) {
+  .hero {
+    padding-top: var(--s-10);
+  }
+  .hero__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .hero__art {
+    min-height: 0;
+    padding: var(--s-8) 0;
+  }
+}
+
+/* ---- How it works: a sticky step counter beside four panels ---- */
+.how {
+  padding: var(--s-24) 0;
+}
+.how__grid {
+  display: grid;
+  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+  gap: var(--s-16);
+  align-items: start;
+}
+.how__side {
+  position: sticky;
+  top: 120px;
+  display: grid;
+  gap: var(--s-6);
+}
+.how__intro {
+  max-width: 34ch;
+  color: var(--ink-2);
+}
+.steps {
+  display: grid;
+  gap: var(--s-1);
+  margin-top: var(--s-4);
+  padding: 0;
+  list-style: none;
+}
+.steps a {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-4);
+  padding: var(--s-2) 0;
+  color: var(--ink-3);
+  font-size: var(--text-h3);
+  font-weight: 700;
+  text-decoration: none;
+  transition: color var(--t-enter) var(--ease);
+}
+.steps .num {
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+.steps a:hover,
+.steps a[aria-current="step"] {
+  color: var(--ink);
+}
+.how__counter {
+  max-width: 280px;
+}
+
+.panels {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s-6);
+}
+.panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s-4);
+  padding: var(--s-8);
+  border-radius: var(--r-sheet);
+  background: var(--card);
+}
+.panel__num {
+  color: var(--accent-ink);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+.panel h3 {
+  font-size: 28px;
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: -0.015em;
+  text-transform: uppercase;
+}
+.panel p {
+  max-width: 48ch;
+  color: var(--ink-2);
+}
+.vignette {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s-3);
+  margin-top: var(--s-2);
+  padding: var(--s-5);
+  border-radius: var(--r-card);
+  background: var(--card-2);
+  font-size: var(--text-sm);
+}
+.seg {
+  display: inline-grid;
+  grid-auto-flow: column;
+  justify-self: start;
+  padding: 3px;
+  border-radius: var(--r-pill);
+  background: var(--fill);
+  font-weight: 700;
+}
+.seg span {
+  padding: 6px 14px;
+  border-radius: var(--r-pill);
+  color: var(--ink-2);
+}
+.seg span.is-on {
+  background: var(--ink);
+  color: var(--card);
+}
+.kv {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--s-2) var(--s-4);
+  color: var(--ink-2);
+}
+.kv dt {
+  font-weight: 600;
+}
+.kv dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: var(--ink);
+}
+.search {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  height: 40px;
+  padding: 0 var(--s-3);
+  border-radius: var(--r-control);
+  background: var(--fill);
+  color: var(--ink);
+}
+.search svg {
+  color: var(--ink-3);
+}
+.search__time {
+  margin-left: auto;
+  color: var(--ink-3);
+}
+.mini-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.mini-table th {
+  padding: var(--s-2) 0;
+  color: var(--ink-3);
+  font-weight: 600;
+  text-align: left;
+}
+.mini-table td {
+  padding: var(--s-2) 0;
+  border-top: 1px solid var(--hairline);
+}
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
+.tag {
+  padding: 4px 10px;
+  border-radius: var(--r-tag);
+  background: var(--fill);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+@media (max-width: 900px) {
+  .how__grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--s-10);
+  }
+  .how__side {
+    position: static;
+  }
+  .steps,
+  .how__counter {
+    display: none;
+  }
+  .panel {
+    padding: var(--s-6);
+  }
+}
+
+/* ---- Facts: three numbers set in Space Grotesk ---- */
+.facts {
+  padding: var(--s-16) 0;
+}
+.facts__grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--s-8);
+}
+.fact {
+  display: grid;
+  gap: var(--s-3);
+  align-content: start;
+  padding-top: var(--s-6);
+  border-top: 1px solid var(--hairline);
+}
+.fact__n {
+  font-family: var(--font-num);
+  font-size: clamp(56px, 6vw, 88px);
+  font-weight: 600;
+  line-height: 0.9;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+}
+.fact p {
+  max-width: 28ch;
+  color: var(--ink-2);
+}
+@media (max-width: 760px) {
+  .facts__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ---- Your data ---- */
+.data {
+  padding: var(--s-24) 0;
+}
+.data__grid {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  gap: var(--s-16);
+}
+.data__intro {
+  display: grid;
+  gap: var(--s-6);
+  align-content: start;
+}
+.data__intro p {
+  max-width: 38ch;
+  color: var(--ink-2);
+}
+.promises {
+  display: grid;
+  margin: 0;
+}
+.promise {
+  display: grid;
+  grid-template-columns: 200px 1fr;
+  gap: var(--s-6);
+  padding: var(--s-6) 0;
+  border-top: 1px solid var(--hairline);
+}
+.promise:last-child {
+  border-bottom: 1px solid var(--hairline);
+}
+.promise dt {
+  font-weight: 700;
+}
+.promise dd {
+  margin: 0;
+  color: var(--ink-2);
+}
+.promise code {
+  color: var(--ink);
+}
+@media (max-width: 900px) {
+  .data__grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--s-10);
+  }
+  .promise {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--s-2);
+  }
+}
+
+/* ---- Closing: the mascot, large, like the guide's title page ---- */
+.closing__card {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--s-12);
+  align-items: center;
+  padding: var(--s-12);
+  border-radius: var(--r-sheet);
+  background: var(--card);
+  overflow: hidden;
+}
+.closing__mascot {
+  width: clamp(140px, 18vw, 220px);
+  transform: rotate(-6deg);
+  transition: transform 600ms var(--ease);
+}
+.closing__card:hover .closing__mascot {
+  transform: rotate(-2deg) translateY(-4px);
+}
+.closing__copy {
+  display: grid;
+  gap: var(--s-5);
+  justify-items: start;
+}
+.closing__copy p {
+  max-width: 46ch;
+  color: var(--ink-2);
+}
+@media (max-width: 760px) {
+  .closing__card {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--s-6);
+    padding: var(--s-8) var(--s-6);
+  }
+}
+.vignette > .mono {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}

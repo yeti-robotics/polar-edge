@@ -1,0 +1,274 @@
+---
+import "../styles/home.css";
+import { Image } from "astro:assets";
+import mascot from "../assets/yeti-mascot.png";
+import Arrow from "../components/Arrow.astro";
+import Swatch from "../components/Swatch.astro";
+import Base from "../layouts/Base.astro";
+import { site } from "../site";
+
+const steps = [
+  { id: "pull", name: "Pull" },
+  { id: "upload", name: "Upload" },
+  { id: "find", name: "Find" },
+  { id: "open", name: "Open" },
+];
+const check = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>`;
+---
+<Base
+  title="Robot logs, frozen in Drive"
+  description="Flash Freeze is a free, open-source desktop app for FRC teams. It pulls .wpilog files off the roboRIO or Systemcore, uploads them to your team's shared Google Drive, and opens any of them in AdvantageScope."
+>
+  <section class="hero" aria-labelledby="hero-title">
+    <div class="wrap hero__grid">
+      <div class="hero__copy">
+        <p class="eyebrow" data-enter style="--n: 0">A desktop app for FRC teams</p>
+        <h1 class="poster" id="hero-title">
+          <span data-enter style="--n: 1">Robot logs,</span>
+          <span class="poster__accent" data-enter style="--n: 2">frozen</span>
+          <span data-enter style="--n: 3">in Drive.</span>
+        </h1>
+        <p class="lead" data-enter style="--n: 4">
+          Flash Freeze pulls <code class="mono">.wpilog</code> files off your roboRIO or Systemcore, uploads them to your team's shared
+          Google Drive, and finds any match in milliseconds.
+        </p>
+        <div class="actions" data-enter style="--n: 5">
+          <a class="btn btn--primary" href={site.downloads}>
+            Download for macOS and Windows
+            <span class="btn__arrow"><Arrow /></span>
+          </a>
+          <a class="btn btn--plain" href={site.source}>View the source</a>
+        </div>
+        <p class="hero__meta" data-enter style="--n: 6">Free and open source. Made by YETI Robotics, FRC Team 3506.</p>
+      </div>
+
+      <figure class="hero__art" aria-label="Preview of the Flash Freeze uploads screen" data-enter style="--n: 3">
+        <div class="circles" aria-hidden="true"><i></i><i></i><i></i></div>
+        <div class="sheet" aria-hidden="true">
+          <div class="sheet__head">Uploads <span class="sheet__meta">1 active, 2 done</span></div>
+          <div class="upload" id="hero-upload">
+            <span class="upload__name mono">FRC_20260322_181455_NCASH_Q42.wpilog</span>
+            <Swatch id="hero-swatch" />
+            <div class="upload__row">
+              <span class="num"><span id="hero-sent">0.0</span> of 18.4 MB</span>
+              <span class="upload__state"><Fragment set:html={check} /><span id="hero-state">Uploading</span></span>
+            </div>
+          </div>
+          <ul class="done-list">
+            <li><span class="mono">FRC_20260322_174012_NCASH_Q38.wpilog</span><span>Verified</span></li>
+            <li><span class="mono">FRC_20260322_165530_NCASH_Q35.wpilog</span><span>Verified</span></li>
+          </ul>
+        </div>
+      </figure>
+    </div>
+  </section>
+
+  <section class="how" id="how" aria-labelledby="how-title">
+    <div class="wrap how__grid">
+      <div class="how__side">
+        <p class="eyebrow">How it works</p>
+        <h2 class="title" id="how-title" data-reveal>From the pit to playback</h2>
+        <p class="how__intro" data-reveal>
+          Every log from every match, in one shared place, with the event and match already filled in.
+        </p>
+        <ol class="steps">
+          {steps.map((s, i) => (
+            <li><a href={`#${s.id}`} data-step-link={s.id}><span class="num">0{i + 1}</span>{s.name}</a></li>
+          ))}
+        </ol>
+        <div class="how__counter"><Swatch id="how-swatch" label="Steps seen" /></div>
+      </div>
+
+      <div class="panels">
+        <article class="panel" id="pull" data-step data-reveal>
+          <span class="panel__num num">01</span>
+          <h3>Pull</h3>
+          <p>
+            Plug into the robot over ethernet or USB and press Pull new logs. A toggle picks roboRIO or Systemcore, since they use
+            different addresses, logins, and log folders.
+          </p>
+          <div class="vignette" aria-hidden="true">
+            <div class="seg"><span class="is-on">roboRIO</span><span>Systemcore</span></div>
+            <dl class="kv">
+              <dt>Robot</dt><dd class="mono">10.35.6.2</dd>
+              <dt>Folder</dt><dd class="mono">/home/lvuser/logs</dd>
+              <dt>Found</dt><dd><span class="num">12</span> new logs</dd>
+            </dl>
+          </div>
+        </article>
+
+        <article class="panel" id="upload" data-step data-reveal>
+          <span class="panel__num num">02</span>
+          <h3>Upload</h3>
+          <p>
+            Resumable, checksum-verified, a few at a time. A journal survives crashes and dropped pit wifi, and the same log uploaded
+            twice is stored once.
+          </p>
+          <div class="vignette" aria-hidden="true">
+            <span class="mono">FRC_20260322_152210_NCASH_Q31.wpilog</span>
+            <Swatch fill={7} />
+            <div class="upload__row"><span class="num">22.1 MB</span><span class="upload__state">Stored in Drive. Verified.</span></div>
+          </div>
+        </article>
+
+        <article class="panel" id="find" data-step data-reveal>
+          <span class="panel__num num">03</span>
+          <h3>Find</h3>
+          <p>
+            A catalog of every log on the team lives on your computer and stays fresh from Drive's change feed. Filtering 10,000 logs
+            takes a few milliseconds and never waits on the network.
+          </p>
+          <div class="vignette" aria-hidden="true">
+            <div class="search">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
+              <span>elims brownout</span>
+              <span class="search__time num">3 ms</span>
+            </div>
+            <table class="mini-table">
+              <thead><tr><th>Match</th><th>Event</th><th>Robot</th></tr></thead>
+              <tbody>
+                <tr><td class="num">Final 2</td><td>NCCMP</td><td>Avalanche</td></tr>
+                <tr><td class="num">Semi 4</td><td>NCCMP</td><td>Avalanche</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </article>
+
+        <article class="panel" id="open" data-step data-reveal>
+          <span class="panel__num num">04</span>
+          <h3>Open</h3>
+          <p>
+            Two clicks to AdvantageScope. Tags, notes, event, and match are shared with the whole team, so the next person starts where
+            you left off.
+          </p>
+          <div class="vignette" aria-hidden="true">
+            <div class="tags"><span class="tag">brownout</span><span class="tag">auto ran long</span><span class="tag">new bumpers</span></div>
+            <span class="btn btn--primary btn--small" style="justify-self: start">Open in AdvantageScope<span class="btn__arrow"><Arrow size={16} /></span></span>
+          </div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="facts" aria-label="By the numbers">
+    <div class="wrap facts__grid">
+      <div class="fact" data-reveal>
+        <span class="fact__n">10,000</span>
+        <p>logs filtered in a few milliseconds, even with no internet in the pit.</p>
+      </div>
+      <div class="fact" data-reveal style="--delay: 80ms">
+        <span class="fact__n">1</span>
+        <p>copy kept in Drive, no matter how many times the same log is uploaded.</p>
+      </div>
+      <div class="fact" data-reveal style="--delay: 160ms">
+        <span class="fact__n">0</span>
+        <p>servers. Access is your shared drive's membership, and nothing else.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="data" id="data" aria-labelledby="data-title">
+    <div class="wrap data__grid">
+      <div class="data__intro">
+        <p class="eyebrow">Your data</p>
+        <h2 class="title" id="data-title" data-reveal>Your logs stay with your team</h2>
+        <p data-reveal>
+          Flash Freeze talks to Google Drive directly from your computer. YETI Robotics runs no server for it and never receives your
+          logs, your notes, or your Google account details.
+        </p>
+        <p data-reveal><a href="/privacy">Read the privacy policy</a></p>
+      </div>
+      <dl class="promises">
+        <div class="promise" data-reveal>
+          <dt>Google sign-in</dt>
+          <dd>Flash Freeze asks for your email address and access to Google Drive. Your name and email show who is signed in and who uploaded each log.</dd>
+        </div>
+        <div class="promise" data-reveal>
+          <dt>Why full Drive access</dt>
+          <dd>
+            Your teammates upload logs too. Google's narrower <code class="mono">drive.file</code> permission only shows files this app
+            made for you, which would hide everyone else's logs. Flash Freeze only works inside the logs folder you choose.
+          </dd>
+        </div>
+        <div class="promise" data-reveal>
+          <dt>Where sign-in lives</dt>
+          <dd>Your sign-in token is kept in your operating system's keychain. Sign-in uses OAuth with PKCE.</dd>
+        </div>
+        <div class="promise" data-reveal>
+          <dt>What leaves your computer</dt>
+          <dd>Logs and their notes go to your team's Drive, and nowhere else. No analytics, no telemetry, no ads, and nothing is used to train AI.</dd>
+        </div>
+        <div class="promise" data-reveal>
+          <dt>Deleting a log</dt>
+          <dd>Moves it to Drive's trash, where anyone with access can restore it.</dd>
+        </div>
+      </dl>
+    </div>
+  </section>
+
+  <section aria-labelledby="free-title">
+    <div class="wrap">
+      <div class="closing__card" data-reveal>
+        <Image class="closing__mascot" src={mascot} alt="The YETI Robotics mascot, a blue yeti with a sideways grin" widths={[220, 440]} sizes="220px" />
+        <div class="closing__copy">
+          <h2 class="title" id="free-title">Free for every team</h2>
+          <p>
+            Flash Freeze is open source. Any team with a Google account and a shared Drive folder for logs can use it. It just happens to
+            be very blue.
+          </p>
+          <div class="actions">
+            <a class="btn btn--primary" href={site.downloads}>Download Flash Freeze<span class="btn__arrow"><Arrow /></span></a>
+            <a class="btn btn--plain" href={site.source}>View the source</a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+</Base>
+
+<script>
+  import { fill } from "../scripts/swatch";
+
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  // The hero upload: segments fill as bytes go out, then the freeze lands.
+  const heroSwatch = document.getElementById("hero-swatch");
+  const sent = document.getElementById("hero-sent");
+  const state = document.getElementById("hero-state");
+  const upload = document.getElementById("hero-upload");
+  const finish = () => {
+    if (heroSwatch) fill(heroSwatch, 7);
+    if (sent) sent.textContent = "18.4";
+    if (state) state.textContent = "Stored in Drive. Verified.";
+    upload?.classList.add("is-done");
+  };
+  if (still) finish();
+  else {
+    let step = 0;
+    const tick = () => {
+      step++;
+      if (step >= 7) return finish();
+      if (heroSwatch) fill(heroSwatch, step);
+      if (sent) sent.textContent = ((18.4 * step) / 7).toFixed(1);
+      setTimeout(tick, 380);
+    };
+    setTimeout(tick, 900);
+  }
+
+  // How it works: the step under the middle of the screen lights its link and the counter.
+  const howSwatch = document.getElementById("how-swatch");
+  const panels = [...document.querySelectorAll<HTMLElement>("[data-step]")];
+  const links = document.querySelectorAll<HTMLAnchorElement>("[data-step-link]");
+  const seen = new IntersectionObserver(
+    (entries) => {
+      for (const e of entries) {
+        if (!e.isIntersecting) continue;
+        const i = panels.indexOf(e.target as HTMLElement);
+        links.forEach((a, j) => (j === i ? a.setAttribute("aria-current", "step") : a.removeAttribute("aria-current")));
+        if (howSwatch) fill(howSwatch, Math.round(((i + 1) / panels.length) * 7));
+      }
+    },
+    { rootMargin: "-45% 0px -45% 0px" },
+  );
+  panels.forEach((p) => seen.observe(p));
+</script>

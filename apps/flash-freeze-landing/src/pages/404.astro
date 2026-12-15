@@ -1,0 +1,14 @@
+---
+import { Image } from "astro:assets";
+import mascot from "../assets/yeti-mascot.png";
+import Arrow from "../components/Arrow.astro";
+import Base from "../layouts/Base.astro";
+---
+<Base title="Page not found" description="This page does not exist.">
+  <div class="wrap" style="display: grid; justify-items: start; gap: 24px; padding-block: 96px 0;">
+    <Image src={mascot} alt="" widths={[160, 320]} sizes="160px" style="width: 160px; transform: rotate(-6deg);" />
+    <h1 class="title">Nothing frozen here</h1>
+    <p style="color: var(--ink-2); max-width: 40ch;">This page does not exist. The logs are probably where you left them.</p>
+    <a class="btn btn--primary" href="/">Back to Flash Freeze<span class="btn__arrow"><Arrow /></span></a>
+  </div>
+</Base>
