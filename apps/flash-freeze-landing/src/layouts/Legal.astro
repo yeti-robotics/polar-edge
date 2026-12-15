@@ -1,0 +1,55 @@
+---
+import "../styles/legal.css";
+// biome-ignore lint/correctness/noUnusedImports: used in Astro template below
+import { site } from "../site";
+// biome-ignore lint/correctness/noUnusedImports: used in Astro template below
+import Base from "./Base.astro";
+
+// biome-ignore lint/correctness/noUnusedVariables: used in Astro template below
+interface Props {
+  title: string;
+  description: string;
+  summary: string;
+  toc: { id: string; label: string }[];
+}
+// biome-ignore lint/correctness/noUnusedVariables: used in Astro template below
+const { title, description, summary, toc } = Astro.props;
+---
+<Base title={title} description={description}>
+  <div class="wrap legal">
+    <header class="legal__head">
+      <p class="eyebrow">Flash Freeze</p>
+      <h1 class="title" data-reveal>{title}</h1>
+      <div class="rule legal__rule" data-reveal></div>
+      <p class="legal__summary">{summary}</p>
+      <p class="legal__date">Effective <span class="num">{site.policyDate}</span></p>
+    </header>
+    <div class="legal__body">
+      <nav class="legal__toc" aria-label="On this page">
+        <p>On this page</p>
+        <ol>
+          {toc.map((t) => <li><a href={`#${t.id}`} data-toc={t.id}>{t.label}</a></li>)}
+        </ol>
+      </nav>
+      <article class="prose">
+        <slot />
+      </article>
+    </div>
+  </div>
+</Base>
+
+<script>
+  // Mark the section being read in the table of contents.
+  const links = new Map([...document.querySelectorAll<HTMLAnchorElement>("[data-toc]")].map((a) => [a.dataset.toc, a]));
+  const io = new IntersectionObserver(
+    (entries) => {
+      for (const e of entries) {
+        if (!e.isIntersecting) continue;
+        links.forEach((a) => a.removeAttribute("aria-current"));
+        links.get(e.target.id)?.setAttribute("aria-current", "location");
+      }
+    },
+    { rootMargin: "-20% 0px -70% 0px" },
+  );
+  document.querySelectorAll(".prose h2[id]").forEach((h) => io.observe(h));
+</script>

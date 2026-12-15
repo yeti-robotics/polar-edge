@@ -1,0 +1,119 @@
+---
+// biome-ignore lint/correctness/noUnusedImports: used in Astro template below
+import Legal from "../layouts/Legal.astro";
+// biome-ignore lint/correctness/noUnusedImports: used in Astro template below
+import { site } from "../site";
+
+// biome-ignore lint/correctness/noUnusedVariables: used in Astro template below
+const toc = [
+  { id: "agree", label: "Agreeing to these terms" },
+  { id: "app", label: "The app" },
+  { id: "license", label: "License and source code" },
+  { id: "google", label: "Your Google account" },
+  { id: "you", label: "Your responsibilities" },
+  { id: "data", label: "Your logs and data" },
+  { id: "warranty", label: "No warranty" },
+  { id: "liability", label: "Limits of liability" },
+  { id: "trademarks", label: "Trademarks" },
+  { id: "end", label: "Ending use" },
+  { id: "law", label: "Governing law" },
+  { id: "changes", label: "Changes and contact" },
+];
+---
+<Legal
+  title="Terms of service"
+  description="The terms for using the Flash Freeze desktop app and this website, made by YETI Robotics, FRC Team 3506."
+  summary="Flash Freeze is free and provided as is. Your logs stay yours, in your team's Drive. Use it the way your team, school, and Google allow."
+  toc={toc}
+>
+  <h2 id="agree">Agreeing to these terms</h2>
+  <p>
+    These terms are between you and {site.team} ("YETI Robotics", "we", "us"). By downloading, installing, or using the Flash Freeze
+    desktop app, or by using this website, you agree to them. If you use Flash Freeze for a team or school, you confirm you are allowed to
+    agree for them. If you do not agree, do not use the app.
+  </p>
+
+  <h2 id="app">The app</h2>
+  <p>
+    Flash Freeze is a free desktop app for macOS and Windows that pulls robot log files from a roboRIO or Systemcore, uploads them to a
+    Google Drive folder you choose, keeps a searchable catalog of them, and opens them in tools such as AdvantageScope. It runs on your
+    computer and connects directly to Google. YETI Robotics runs no server for it. Features may change, and we may stop working on the app
+    at any time.
+  </p>
+
+  <h2 id="license">License and source code</h2>
+  <p>
+    Flash Freeze is open source. Its source code is published at <a href={site.source}>GitHub</a>, and your use, copying, changing, and
+    sharing of the code is covered by the open-source license in that repository. If these terms and that license conflict about the code,
+    the license wins. These terms add the rules for using the builds we publish, our Google sign-in, and this website.
+  </p>
+
+  <h2 id="google">Your Google account</h2>
+  <p>
+    Flash Freeze needs you to sign in with Google and allow access to Google Drive. Your use of Google services is also covered by
+    <a href="https://policies.google.com/terms">Google's Terms of Service</a> and, for school or work accounts, by the rules your
+    administrator sets. How the app uses Google data is described in the <a href="/privacy">privacy policy</a>. You can remove the app's
+    access at any time from your Google account.
+  </p>
+
+  <h2 id="you">Your responsibilities</h2>
+  <ul>
+    <li>Only connect to robots, and only upload logs, that you or your team have the right to use.</li>
+    <li>Keep your shared drive's membership limited to people who should see your team's logs. Logs can hold robot and strategy data.</li>
+    <li>Follow your school's and your team's technology rules, and the rules of any event you attend.</li>
+    <li>Do not use Flash Freeze to break the law, to get into accounts, drives, or robots you are not allowed to access, or to disrupt Google's services.</li>
+    <li>Do not pass off a modified build as an official YETI Robotics release.</li>
+  </ul>
+
+  <h2 id="data">Your logs and data</h2>
+  <p>
+    Your logs, notes, and other content belong to you or your team. We claim no rights to them and never receive them. They live in your
+    Google Drive and on your computer. Deleting a log in Flash Freeze moves it to Drive's trash, where it can be restored until it is emptied.
+    Keep your own backups of anything you cannot afford to lose.
+  </p>
+
+  <h2 id="warranty">No warranty</h2>
+  <p class="caps">
+    Flash Freeze and this website are provided "as is" and "as available", without warranties of any kind, express or implied, including
+    merchantability, fitness for a particular purpose, and non-infringement. We do not promise that the app will be error-free, always
+    available, or that it will never lose or damage data.
+  </p>
+
+  <h2 id="liability">Limits of liability</h2>
+  <p class="caps">
+    To the fullest extent the law allows, YETI Robotics, its members, mentors, and volunteers will not be liable for any indirect,
+    incidental, special, consequential, or punitive damages, or for lost data, lost matches, or lost profits, arising from your use of
+    Flash Freeze or this website. Our total liability for any claim is limited to the amount you paid us for the app, which is zero dollars.
+  </p>
+  <p>Some places do not allow these limits, so some of them may not apply to you.</p>
+
+  <h2 id="trademarks">Trademarks</h2>
+  <p>
+    The YETI Robotics name, logo, and mascot belong to YETI Robotics and are not covered by the source code license. FIRST&reg; and
+    FIRST&reg; Robotics Competition are registered trademarks of FIRST. Google Drive is a trademark of Google LLC. AdvantageScope is made by
+    Team 6328, Mechanical Advantage. None of these organizations makes, sponsors, or endorses Flash Freeze.
+  </p>
+
+  <h2 id="end">Ending use</h2>
+  <p>
+    You can stop using Flash Freeze at any time by signing out, removing its access from your Google account, and uninstalling it. We may
+    stop publishing builds or offering Google sign-in. The sections on your data, warranty, liability, and governing law continue after you
+    stop.
+  </p>
+
+  <h2 id="law">Governing law</h2>
+  <p>
+    These terms are governed by the laws of the State of North Carolina, United States, without regard to its conflict-of-law rules. Any
+    dispute will be handled in the state or federal courts located in North Carolina.
+  </p>
+
+  <h2 id="changes">Changes and contact</h2>
+  <p>
+    We may update these terms. When we do, we will post the new version here and change the effective date at the top. If you keep using
+    Flash Freeze after a change, you accept the new terms.
+  </p>
+  <p>
+    Questions: <a href={`mailto:${site.email}`}>{site.email}</a>.<br />
+    {site.team}, North Carolina, United States.
+  </p>
+</Legal>

@@ -1,0 +1,23 @@
+---
+// The signature: seven guideline blues, deepest to lightest. `fill` is how many are on.
+// biome-ignore lint/correctness/noUnusedVariables: used in Astro template below
+interface Props {
+  id?: string;
+  fill?: number;
+  label?: string;
+}
+// biome-ignore lint/correctness/noUnusedVariables: used in Astro template below
+const { id, fill = 0, label } = Astro.props;
+---
+<div
+  class="swatch"
+  id={id}
+  role={label ? "progressbar" : undefined}
+  aria-label={label}
+  aria-valuemin={label ? 0 : undefined}
+  aria-valuemax={label ? 7 : undefined}
+  aria-valuenow={label ? fill : undefined}
+  aria-hidden={label ? undefined : "true"}
+>
+  {Array.from({ length: 7 }, (_, i) => <i class={i < fill ? "on" : undefined} />)}
+</div>

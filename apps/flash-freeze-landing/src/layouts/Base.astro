@@ -1,0 +1,126 @@
+---
+import "@fontsource-variable/libre-franklin";
+import "@fontsource-variable/space-grotesk";
+import "@fontsource/space-mono/400.css";
+import "../styles/tokens.css";
+import "../styles/base.css";
+// biome-ignore lint/correctness/noUnusedImports: used in Astro template below
+import { Image } from "astro:assets";
+// biome-ignore lint/correctness/noUnusedImports: used in Astro template below
+import logo from "../assets/yeti-logo.png";
+// biome-ignore lint/correctness/noUnusedImports: used in Astro template below
+import Arrow from "../components/Arrow.astro";
+import { site } from "../site";
+
+// biome-ignore lint/correctness/noUnusedVariables: used in Astro template below
+interface Props {
+  title: string;
+  description: string;
+}
+// biome-ignore lint/correctness/noUnusedVariables: used in Astro template below
+const { title, description } = Astro.props;
+const path = Astro.url.pathname.replace(/\/$/, "") || "/";
+// biome-ignore lint/correctness/noUnusedVariables: used in Astro template below
+const canonical = new URL(path, Astro.site).href;
+// biome-ignore lint/correctness/noUnusedVariables: used in Astro template below
+const fullTitle =
+  path === "/" ? `${site.name}: robot logs, frozen in Drive` : `${title} | ${site.name}`;
+// biome-ignore lint/correctness/noUnusedVariables: used in Astro template below
+const year = new Date().getFullYear();
+// biome-ignore lint/correctness/noUnusedVariables: used in Astro template below
+const here = (p: string) => (path === p ? "page" : undefined);
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{fullTitle}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={canonical} />
+    <link rel="icon" href="/favicon.ico" sizes="any" />
+    <link rel="icon" href="/icon-32.png" type="image/png" sizes="32x32" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta name="theme-color" content="#eef0f3" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0e0f11" media="(prefers-color-scheme: dark)" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content={site.name} />
+    <meta property="og:title" content={fullTitle} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:image" content={new URL("/apple-touch-icon.png", Astro.site).href} />
+    <meta name="twitter:card" content="summary" />
+    <script is:inline>document.documentElement.classList.add("js");</script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="site-head">
+      <div class="wrap site-head__inner">
+        <a class="brand" href="/" aria-label={`${site.name} home`}>
+          <span class="brand__plate"><Image src={logo} alt="" height={30} widths={[56, 112]} sizes="56px" loading="eager" /></span>
+          <span class="brand__name">{site.name}</span>
+        </a>
+        <nav class="site-nav" aria-label="Main">
+          <a class="site-nav__section" href="/#how">How it works</a>
+          <a class="site-nav__section" href="/#data">Your data</a>
+          <a href="/privacy" aria-current={here("/privacy")}>Privacy</a>
+          <a class="site-nav__terms" href="/terms" aria-current={here("/terms")}>Terms</a>
+        </nav>
+        <a class="btn btn--primary btn--small" href={site.downloads}>
+          <span>Download<span class="btn__label-long"> app</span></span>
+          <span class="btn__arrow"><Arrow size={16} /></span>
+        </a>
+      </div>
+    </header>
+
+    <main id="main">
+      <slot />
+    </main>
+
+    <footer class="site-foot">
+      <div class="wrap">
+        <div class="site-foot__grid">
+          <div class="site-foot__team">
+            <span class="brand__plate"><Image src={logo} alt="YETI Robotics 3506" height={44} widths={[82, 164]} sizes="82px" /></span>
+            <p>Flash Freeze is made by {site.team}, in North Carolina, and is free for any team to use.</p>
+          </div>
+          <div>
+            <h2>Flash Freeze</h2>
+            <ul>
+              <li><a href={site.downloads}>Download</a></li>
+              <li><a href={site.source}>Source code</a></li>
+              <li><a href="/#how">How it works</a></li>
+            </ul>
+          </div>
+          <div>
+            <h2>Legal</h2>
+            <ul>
+              <li><a href="/privacy">Privacy policy</a></li>
+              <li><a href="/terms">Terms of service</a></li>
+              <li><a href={`mailto:${site.email}`}>{site.email}</a></li>
+            </ul>
+          </div>
+        </div>
+        <p class="site-foot__fine">
+          &copy; {year} YETI Robotics. FIRST&reg; and FIRST&reg; Robotics Competition are registered trademarks of FIRST, which is not
+          involved with this app. Google Drive is a trademark of Google LLC.
+        </p>
+      </div>
+    </footer>
+
+    <script>
+      // Reveal each marked block once, as it comes into view.
+      const io = new IntersectionObserver(
+        (entries) => {
+          for (const e of entries) {
+            if (!e.isIntersecting) continue;
+            e.target.classList.add("is-in");
+            io.unobserve(e.target);
+          }
+        },
+        { rootMargin: "0px 0px -12% 0px" },
+      );
+      document.querySelectorAll("[data-reveal]").forEach((el) => io.observe(el));
+    </script>
+  </body>
+</html>

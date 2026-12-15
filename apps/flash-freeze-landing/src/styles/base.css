@@ -1,0 +1,455 @@
+/* Base: type, the guide header motif, buttons, the swatch strip, and reveals. */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  scroll-padding-top: 96px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}
+
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: var(--text-body);
+  font-weight: 500;
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+h1,
+h2,
+h3,
+p,
+ul,
+ol {
+  margin: 0;
+}
+
+a {
+  color: var(--accent-ink);
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 3px;
+  transition: text-decoration-color var(--t-fast) var(--ease);
+}
+a:hover {
+  text-decoration-color: transparent;
+}
+
+:focus {
+  outline: none;
+}
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+
+::selection {
+  background: var(--b7);
+  color: #111111;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+  letter-spacing: -0.01em;
+}
+.num {
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.skip {
+  position: absolute;
+  left: var(--s-4);
+  top: -64px;
+  z-index: 50;
+  padding: var(--s-2) var(--s-4);
+  border-radius: var(--r-control);
+  background: var(--ink);
+  color: var(--paper);
+  transition: top var(--t-fast) var(--ease);
+}
+.skip:focus-visible {
+  top: var(--s-4);
+}
+
+.wrap {
+  width: 100%;
+  max-width: calc(var(--page) + 2 * var(--gutter));
+  margin-inline: auto;
+  padding-inline: var(--gutter);
+}
+
+/* ---- Site header: logo plate, product name, nav, primary action ---- */
+.site-head {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background: color-mix(in srgb, var(--paper) 88%, transparent);
+  backdrop-filter: saturate(1.4) blur(12px);
+  -webkit-backdrop-filter: saturate(1.4) blur(12px);
+}
+.site-head__inner {
+  display: flex;
+  align-items: center;
+  gap: var(--s-6);
+  height: 72px;
+}
+.brand {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  color: var(--ink);
+  text-decoration: none;
+  font-weight: 800;
+  font-size: 18px;
+  letter-spacing: -0.01em;
+}
+.brand__plate {
+  display: grid;
+  place-items: center;
+  padding: 4px 6px;
+  border-radius: 8px;
+  background: var(--logo-plate);
+}
+.brand__plate img {
+  height: 30px;
+  width: auto;
+}
+.site-nav {
+  display: flex;
+  gap: var(--s-1);
+  margin-left: auto;
+}
+.site-nav a {
+  padding: var(--s-2) var(--s-3);
+  border-radius: var(--r-control);
+  color: var(--ink-2);
+  font-size: var(--text-base);
+  text-decoration: none;
+  transition:
+    background-color var(--t-fast) var(--ease),
+    color var(--t-fast) var(--ease);
+}
+.site-nav a:hover,
+.site-nav a[aria-current="page"] {
+  background: var(--fill);
+  color: var(--ink);
+}
+@media (max-width: 760px) {
+  .site-nav .site-nav__section {
+    display: none;
+  }
+}
+@media (max-width: 520px) {
+  .site-head__inner {
+    gap: var(--s-3);
+  }
+  .site-nav__terms,
+  .brand__name {
+    display: none;
+  }
+  .site-head .btn--primary .btn__label-long {
+    display: none;
+  }
+}
+
+/* ---- Buttons: tonal fills, never outlines ---- */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s-3);
+  height: 48px;
+  padding: 0 var(--s-2) 0 var(--s-5);
+  border: 0;
+  border-radius: var(--r-control);
+  background: var(--fill);
+  color: var(--ink);
+  font-size: var(--text-base);
+  font-weight: 700;
+  white-space: nowrap;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    background-color var(--t-fast) var(--ease),
+    transform var(--t-fast) var(--ease);
+}
+.btn:hover {
+  background: var(--fill-hover);
+}
+.btn:active {
+  transform: scale(0.98);
+}
+.btn--plain {
+  padding: 0 var(--s-5);
+}
+.btn--small {
+  height: 40px;
+  padding: 0 var(--s-1) 0 var(--s-4);
+}
+.btn--primary {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.btn--primary:hover {
+  background: var(--b7);
+}
+/* The guide's arrow button: the arrow lives in its own white chip. */
+.btn__arrow {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #111111;
+}
+.btn--small .btn__arrow {
+  width: 30px;
+  height: 30px;
+  border-radius: 7px;
+}
+.btn__arrow svg {
+  transition: transform var(--t-enter) var(--ease);
+}
+.btn:hover .btn__arrow svg {
+  transform: translateX(2px);
+}
+
+/* ---- The guide header motif: YETI Blue bar beside a caps title ---- */
+.eyebrow {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  font-size: var(--text-base);
+  font-weight: 700;
+  color: var(--ink-2);
+}
+.eyebrow::before {
+  content: "";
+  width: var(--edge);
+  height: 1.1em;
+  border-radius: var(--r-pill);
+  background: var(--accent);
+}
+.title {
+  font-size: var(--text-h2);
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.015em;
+  text-transform: uppercase;
+  text-wrap: balance;
+}
+.rule {
+  height: var(--edge);
+  border-radius: var(--r-pill);
+  background: var(--accent);
+}
+
+/* ---- The swatch strip (signature) ---- */
+.swatch {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 3px;
+  height: 8px;
+}
+.swatch > i {
+  position: relative;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--track);
+}
+.swatch > i::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform var(--t-enter) var(--ease);
+  transition-delay: calc(var(--i) * var(--t-step));
+}
+.swatch > i:nth-child(1)::after {
+  background: var(--b1);
+  --i: 0;
+}
+.swatch > i:nth-child(2)::after {
+  background: var(--b2);
+  --i: 1;
+}
+.swatch > i:nth-child(3)::after {
+  background: var(--b3);
+  --i: 2;
+}
+.swatch > i:nth-child(4)::after {
+  background: var(--b4);
+  --i: 3;
+}
+.swatch > i:nth-child(5)::after {
+  background: var(--b5);
+  --i: 4;
+}
+.swatch > i:nth-child(6)::after {
+  background: var(--b6);
+  --i: 5;
+}
+.swatch > i:nth-child(7)::after {
+  background: var(--b7);
+  --i: 6;
+}
+.swatch > i.on::after {
+  transform: scaleX(1);
+}
+
+/* ---- Reveals: one rise per block, never per word. JS adds .is-in. ---- */
+.js [data-reveal] {
+  opacity: 0;
+  transform: translateY(16px);
+  transition:
+    opacity var(--t-reveal) var(--ease),
+    transform var(--t-reveal) var(--ease);
+  transition-delay: var(--delay, 0ms);
+}
+.js [data-reveal].is-in {
+  opacity: 1;
+  transform: none;
+}
+/* Titles wipe in from the bar, like ink laid down left to right. */
+.js .title[data-reveal] {
+  opacity: 1;
+  transform: none;
+  clip-path: inset(0 100% 0 0);
+  transition: clip-path 900ms var(--ease);
+}
+.js .title[data-reveal].is-in {
+  clip-path: inset(0 -2% -10% 0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    /* biome-ignore lint/complexity/noImportantStyles: reduced motion must beat every component's transition */
+    transition-duration: 0ms !important;
+    /* biome-ignore lint/complexity/noImportantStyles: same */
+    transition-delay: 0ms !important;
+    /* biome-ignore lint/complexity/noImportantStyles: same */
+    animation: none !important;
+  }
+  .js [data-reveal],
+  .js .title[data-reveal] {
+    opacity: 1;
+    transform: none;
+    clip-path: none;
+  }
+}
+
+/* ---- Footer ---- */
+.site-foot {
+  margin-top: var(--s-32);
+  padding: var(--s-16) 0 var(--s-12);
+  background: var(--card);
+}
+.site-foot__grid {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr 1fr;
+  gap: var(--s-10);
+}
+.site-foot__team {
+  display: grid;
+  gap: var(--s-4);
+  align-content: start;
+  max-width: 34ch;
+  color: var(--ink-2);
+  font-size: var(--text-base);
+}
+.site-foot__team .brand__plate {
+  justify-self: start;
+}
+.site-foot__team .brand__plate img {
+  height: 44px;
+}
+.site-foot h2 {
+  margin-bottom: var(--s-3);
+  font-size: var(--text-base);
+  font-weight: 700;
+}
+.site-foot ul {
+  display: grid;
+  gap: var(--s-2);
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-base);
+}
+.site-foot li a {
+  color: var(--ink-2);
+  font-weight: 500;
+  text-decoration: none;
+}
+.site-foot li a:hover {
+  color: var(--ink);
+}
+.site-foot__fine {
+  margin-top: var(--s-12);
+  padding-top: var(--s-6);
+  border-top: 1px solid var(--hairline);
+  color: var(--ink-3);
+  font-size: var(--text-sm);
+}
+@media (max-width: 760px) {
+  .site-foot__grid {
+    grid-template-columns: 1fr 1fr;
+  }
+  .site-foot__team {
+    grid-column: 1 / -1;
+  }
+}
+
+/* Small phones: let long buttons wrap and tighten the header. */
+@media (max-width: 400px) {
+  .site-head__inner {
+    gap: var(--s-2);
+  }
+  .site-nav a {
+    padding-inline: var(--s-2);
+  }
+  .btn {
+    max-width: 100%;
+    height: auto;
+    min-height: 48px;
+    white-space: normal;
+  }
+  .btn--small {
+    min-height: 40px;
+  }
+}
