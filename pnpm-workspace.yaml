@@ -49,10 +49,16 @@ minimumReleaseAgeExclude:
   - better-call@1.4.5
 
 overrides:
+  # SVGO and css-select still request css-what 7.
+  css-what@^7: 8.1.0
+  # These tools pin vulnerable versions exactly.
+  '@cloudflare/vite-plugin>ws@8.22.0': 8.23.0
+  miniflare>ws@8.21.0: 8.23.0
+  '@nestjs/cli>minimatch@11.0.9': 11.0.10
   # Testcontainers still uses Archiver 7, which pulls glob 10 through archiver-utils.
-  archiver-utils>glob@^10: 14.0.2
+  archiver-utils>glob@^10: 14.0.6
   # SWC CLI 0.8.x still depends on minimatch 9.
-  '@swc/cli>minimatch@^9': 11.0.9
+  '@swc/cli>minimatch@^9': 11.0.10
   # drizzle-kit pulls the deprecated @esbuild-kit/* packages, which pin an
   # esbuild with a dev-server CORS advisory. No upstream fix; drizzle-kit is a
   # devDependency, so force a patched esbuild.

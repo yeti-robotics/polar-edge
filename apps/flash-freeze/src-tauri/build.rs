@@ -14,25 +14,27 @@ fn main() {
     println!("cargo:rerun-if-changed=google-oauth.json");
     println!("cargo:rerun-if-env-changed=FLASHFREEZE_SKIP_GOOGLE_OAUTH");
 
-    if std::env::var_os("FLASHFREEZE_SKIP_GOOGLE_OAUTH").is_some() {
-        tauri_build::build();
-        return;
-    }
+    // Cargo saves build script stdout. Keep credentials out of its directives
+    // and overwrite stale output even when switching to a demo-only build.
+    let skip = std::env::var_os("FLASHFREEZE_SKIP_GOOGLE_OAUTH").is_some();
+    let client = if skip { None } else { google_client() };
+    let output = std::env::var_os("OUT_DIR").expect("Cargo must set OUT_DIR");
+    let json = client.map(|(id, secret)| serde_json::json!({ "client_id": id, "client_secret": secret }));
+    std::fs::write(Path::new(&output).join("google-client.json"), serde_json::to_vec(&json).unwrap())
+        .expect("Could not write the desktop OAuth client");
 
+    if !skip && json.is_none() {
+        println!("cargo:warning=No Google OAuth client found. Sign-in will be unavailable in this build. See docs/SETUP.md.");
+    }
+    tauri_build::build()
+}
+
+fn google_client() -> Option<(String, String)> {
     let from_env = std::env::var("FLASHFREEZE_GOOGLE_CLIENT_ID")
         .ok()
         .filter(|s| !s.is_empty())
         .map(|id| (id, std::env::var("FLASHFREEZE_GOOGLE_CLIENT_SECRET").unwrap_or_default()));
-    let client = from_env.or_else(|| read_client_file(Path::new("google-oauth.json")));
-
-    if let Some((id, secret)) = client {
-        println!("cargo:rustc-env=FLASHFREEZE_BUILTIN_CLIENT_ID={id}");
-        println!("cargo:rustc-env=FLASHFREEZE_BUILTIN_CLIENT_SECRET={secret}");
-    } else {
-        println!("cargo:warning=No Google OAuth client found (src-tauri/google-oauth.json or FLASHFREEZE_GOOGLE_CLIENT_ID); sign-in will be unavailable in this build. See docs/SETUP.md.");
-    }
-
-    tauri_build::build()
+    from_env.or_else(|| read_client_file(Path::new("google-oauth.json")))
 }
 
 /// Google's download looks like `{"installed": {"client_id": "...", "client_secret": "...", ...}}`.

@@ -32,11 +32,8 @@ pub struct OAuthClient {
 impl OAuthClient {
     /// The client compiled into this build (see build.rs), if any.
     pub fn built_in() -> Option<Self> {
-        let id = option_env!("FLASHFREEZE_BUILTIN_CLIENT_ID")?;
-        (!id.is_empty()).then(|| Self {
-            client_id: id.to_string(),
-            client_secret: option_env!("FLASHFREEZE_BUILTIN_CLIENT_SECRET").unwrap_or_default().to_string(),
-        })
+        let json = include_str!(concat!(env!("OUT_DIR"), "/google-client.json"));
+        serde_json::from_str::<Option<Self>>(json).expect("Invalid built-in OAuth client").filter(|client| !client.client_id.is_empty())
     }
 }
 
