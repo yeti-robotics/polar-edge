@@ -5,7 +5,7 @@ import { ago, controllerLabel, speed } from "../format";
 import { useDelayedFlag } from "./Spinner";
 import type { View } from "./Rail";
 
-/** Drive, robot, and upload state. Always visible; each item jumps to its view. */
+/** Workspace, robot, and transfer state. Always visible; each item jumps to its view. */
 export function StatusBar({ status, uploadRate, onView }: { status: Status; uploadRate: number; onView: (v: View) => void }) {
   const [, tick] = useState(0);
   useEffect(() => {
@@ -16,11 +16,11 @@ export function StatusBar({ status, uploadRate, onView }: { status: Status; uplo
   const { robot, queue, sync } = status;
   const ctl = controllerLabel(robot.controller);
 
-  let drive: { icon: typeof Cloud; text: string; strong?: string; on: boolean };
-  if (status.demo) drive = { icon: Cloud, strong: "Demo Drive", text: `${status.logCount} logs`, on: true };
-  else if (sync.lastError && !syncing) drive = { icon: CloudOff, strong: "Drive offline", text: "showing the last copy", on: false };
-  else if (syncing) drive = { icon: Cloud, strong: "Drive", text: "syncing", on: true };
-  else drive = { icon: Cloud, strong: "Drive", text: sync.lastOk ? `synced ${ago(sync.lastOk)}` : "connecting", on: !!sync.lastOk };
+  let workspace: { icon: typeof Cloud; text: string; strong?: string; on: boolean };
+  if (status.demo) workspace = { icon: Cloud, strong: "Demo workspace", text: `${status.logCount} logs`, on: true };
+  else if (sync.lastError && !syncing) workspace = { icon: CloudOff, strong: "Workspace issue", text: "showing the last copy", on: false };
+  else if (syncing) workspace = { icon: Cloud, strong: "Workspace", text: "syncing", on: true };
+  else workspace = { icon: Cloud, strong: "Workspace", text: sync.lastOk ? `checked ${ago(sync.lastOk)}` : "connecting", on: !!sync.lastOk };
 
   let robotText: string;
   if (robot.pulling) robotText = `Pulling from the ${ctl}`;
@@ -31,19 +31,20 @@ export function StatusBar({ status, uploadRate, onView }: { status: Status; uplo
   const busy = queue.active + queue.waiting;
   let upload: string;
   if (queue.paused && busy) upload = `Paused, ${busy} waiting`;
-  else if (queue.active) upload = `${queue.active} uploading${queue.waiting ? `, ${queue.waiting} waiting` : ""}${uploadRate ? `  ${speed(uploadRate)}` : ""}`;
+  else if (queue.active) upload = `${queue.active} copying${queue.waiting ? `, ${queue.waiting} waiting` : ""}${uploadRate ? `  ${speed(uploadRate)}` : ""}`;
   else if (queue.waiting) upload = `${queue.waiting} waiting`;
   else if (queue.failed) upload = `${queue.failed} need a look`;
-  else upload = "All stored";
+  else if (status.pending) upload = `${status.pending} changes pending`;
+  else upload = "No pending transfers";
 
-  const DriveIcon = drive.icon;
+  const WorkspaceIcon = workspace.icon;
   return (
     <div className="status" role="status" aria-label="Connection status">
       <button className="status__item" onClick={() => onView("logs")} title={sync.lastError ?? undefined}>
-        <span className={`dot ${drive.on ? (syncing ? "dot--busy" : "dot--on") : ""}`} aria-hidden="true" />
-        <DriveIcon size={15} aria-hidden="true" />
-        <strong>{drive.strong}</strong>
-        <span>{drive.text}</span>
+        <span className={`dot ${workspace.on ? (syncing ? "dot--busy" : "dot--on") : ""}`} aria-hidden="true" />
+        <WorkspaceIcon size={15} aria-hidden="true" />
+        <strong>{workspace.strong}</strong>
+        <span>{workspace.text}</span>
       </button>
       <span className="status__sep" aria-hidden="true" />
       <button className="status__item" onClick={() => onView("robot")} title={robot.message ?? undefined}>

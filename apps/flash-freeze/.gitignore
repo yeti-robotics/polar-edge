@@ -20,7 +20,7 @@ logs
 .claude-flow/
 .swarm/
 
-# Google OAuth client (baked in at build time; never commit)
+# Legacy OAuth files (never commit)
 src-tauri/google-oauth.json
 client_secret*.json
 

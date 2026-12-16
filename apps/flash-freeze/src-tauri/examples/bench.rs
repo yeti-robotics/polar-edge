@@ -1,5 +1,5 @@
 //! The SPEC.md section 9 benchmark: a synthetic 10,000 log catalog and a 70 MB
-//! upload against the fake Drive. Run it in release mode:
+//! upload against the local workspace. Run it in release mode:
 //!
 //!     cargo run --release --example bench
 //!
@@ -10,12 +10,10 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use flashfreeze_lib::drive::fake::FakeDrive;
-use flashfreeze_lib::drive::{Account, Backend, RemoteFile};
 use flashfreeze_lib::index::{Index, LogFilter, SortKey};
 use flashfreeze_lib::logmeta::{LogMeta, Source};
 use flashfreeze_lib::queue::{runner, JobState, Queue};
-use flashfreeze_lib::sync::Library;
+use flashfreeze_lib::sync::{Library, Manifest};
 
 const LOGS: usize = 10_000;
 const RUNS: usize = 25;
@@ -23,7 +21,7 @@ const EVENTS: [&str; 8] = ["NCWAK", "NCJOH", "NCASH", "NCMEC", "NCCMP", "CMPTX",
 const TAGS: [&str; 10] = ["auto", "brownout", "comms", "vision", "climb", "defense", "swerve", "intake jam", "tuning", "new driver"];
 const PEOPLE: [&str; 6] = ["Casey Rivera", "Jordan Lee", "Riley Chen", "Sam Ortiz", "Alex Kim", "Morgan Patel"];
 
-fn synthetic(i: usize) -> RemoteFile {
+fn synthetic(i: usize) -> Manifest {
     let day = 1 + (i % 28);
     let month = 1 + (i / 28) % 12;
     let year = 2019 + (i / 336) % 8;
@@ -38,23 +36,15 @@ fn synthetic(i: usize) -> RemoteFile {
     meta.notes = if i.is_multiple_of(5) { format!("Note {i}: lost comms near the bump, check the radio.") } else { String::new() };
     meta.uploader_email = Some(format!("p{}@team.org", i % PEOPLE.len()));
     meta.uploader_name = Some(PEOPLE[i % PEOPLE.len()].to_string());
-    RemoteFile {
+    Manifest {
         id: format!("id{i:06}"),
         name,
-        parent: Some(format!("y{year}")),
-        mime_type: "application/octet-stream".into(),
-        md5: Some(format!("{:032x}", i * 7919)),
-        size: Some(5_000_000 + (i as u64 * 7_777) % 65_000_000),
+        path: String::new(),
+        schema: 1,
+        meta,
+        revisions: Default::default(),
+        size: 5_000_000 + (i as u64 * 7_777) % 65_000_000,
         created_time: format!("{year}-{month:02}-{day:02}T12:00:00Z"),
-        modified_time: format!("{year}-{month:02}-{day:02}T12:00:00Z"),
-        trashed: false,
-        app_properties: meta.to_properties(&format!("{:032x}", i * 7919), "bench"),
-        description: (!meta.notes.is_empty()).then(|| meta.notes.clone()),
-        can_trash: i.is_multiple_of(2),
-        can_edit: true,
-        last_modifier_name: None,
-        last_modifier_email: None,
-        web_view_link: None,
     }
 }
 
@@ -82,17 +72,7 @@ async fn main() {
     let t = Instant::now();
     {
         let ix = Index::open(&db).unwrap();
-        let mut folders: Vec<RemoteFile> = (2019..2027)
-            .map(|y| {
-                let mut f = synthetic(0);
-                f.id = format!("y{y}");
-                f.name = y.to_string();
-                f.mime_type = flashfreeze_lib::drive::FOLDER_MIME.into();
-                f.parent = Some("root".into());
-                f
-            })
-            .collect();
-        folders.extend((0..LOGS).map(synthetic));
+        let folders: Vec<_> = (0..LOGS).map(synthetic).collect();
         ix.apply_remote(&folders, &[]).unwrap();
     }
     println!("index build (first crawl write)      {:8.1} ms", t.elapsed().as_secs_f64() * 1000.0);
@@ -164,8 +144,8 @@ async fn main() {
     }
     println!("  {:<36} {}", "serialize a 400 row page for the UI", stats(times));
 
-    // A 70 MB log through staging and the upload queue, against the fake Drive.
-    println!("\n70 MB log, fake Drive (no network: this measures the app, not the wifi):");
+    // A 70 MB log through staging and the upload queue, against the local workspace.
+    println!("\n70 MB log, local workspace (no network: this measures the app, not the wifi):");
     let size: usize = 70 * 1024 * 1024;
     let src = dir.path().join("FRC_20260321_141503_NCWAK_Q12.wpilog");
     {
@@ -176,19 +156,10 @@ async fn main() {
             f.write_all(&chunk).unwrap();
         }
     }
-    let drive = FakeDrive::new("bench@team.org");
-    drive.set_store_content(false); // keep only the checksum, like a real server
-    let lib = Arc::new(Library {
-        root_id: drive.drive_id.clone(),
-        drive: Backend::Fake(drive.clone()),
-        index: Index::open(&dir.path().join("lib.sqlite")).unwrap(),
-        root_name: "Bench".into(),
-        scope: None,
-        data_dir: dir.path().to_path_buf(),
-        staging: dir.path().join("staging"),
-        cache: dir.path().join("cache"),
-        me: Account { email: "bench@team.org".into(), name: "Bench".into() },
-    });
+    let root = dir.path().join("team");
+    std::fs::create_dir(&root).unwrap();
+    let id = flashfreeze_lib::sync::initialize(&root).unwrap();
+    let lib = Arc::new(Library::open(&root, &id, &dir.path().join("local"), "Bench", "bench").unwrap());
     let queue = Arc::new(Queue::new(1, 0, Arc::new(|_| {})));
 
     let peak = Arc::new(AtomicU64::new(rss_kb().unwrap_or(0)));
@@ -226,12 +197,11 @@ async fn main() {
     let mb = size as f64 / 1e6;
     println!("  checksum + copy to staging           {:8.1} ms   ({:.0} MB/s)", staged.as_secs_f64() * 1000.0, mb / staged.as_secs_f64());
     println!(
-        "  upload + verify (fake Drive)         {:8.1} ms   ({:.0} MB/s)",
+        "  upload + verify (local workspace)         {:8.1} ms   ({:.0} MB/s)",
         uploaded.as_secs_f64() * 1000.0,
         mb / uploaded.as_secs_f64()
     );
-    let stored = drive.all_files();
-    println!("  stored once, md5 verified            {}", stored.len() == 1 && stored[0].md5.is_some());
+    assert_eq!(lib.index.log_count().unwrap(), 1);
     if base > 0 {
         let peak = peak.load(Ordering::Relaxed);
         println!(

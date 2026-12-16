@@ -1,23 +1,10 @@
 import { useEffect, useState } from "react";
-import { Copy, ExternalLink, FolderOpen, Play, Trash2, X } from "lucide-react";
+import { FolderOpen, Play, X } from "lucide-react";
 import { Primary } from "../components/Primary";
 import { Spinner } from "../components/Spinner";
 import { api, Controller, errorText, Facets, Kind, LogRow, Modes } from "../api";
 import type { ToastApi } from "../components/Toasts";
 import { bytes, clock, controllerLabel, date, dateTime, enabledSecs, hasModes, kindLabel, sourceLabel } from "../format";
-
-async function copyText(text: string) {
-  try {
-    await navigator.clipboard.writeText(text);
-  } catch {
-    const ta = document.createElement("textarea");
-    ta.value = text;
-    document.body.appendChild(ta);
-    ta.select();
-    document.execCommand("copy");
-    ta.remove();
-  }
-}
 
 /** How long the robot spent in each Driver Station mode: a bar, then the numbers. */
 function ModeTimes({ m }: { m: Modes }) {
@@ -82,7 +69,6 @@ export function LogDrawer({
   onOpen,
   onReveal,
   onSaved,
-  onTrashed,
 }: {
   row: LogRow;
   /** The team's name for the robot whose serial is in this log, if it has one. */
@@ -95,21 +81,19 @@ export function LogDrawer({
   onOpen: () => void;
   onReveal: () => void;
   onSaved: (r: LogRow) => void;
-  onTrashed: () => void;
 }) {
+  const [base,setBase] = useState(row);
   const [draft, setDraft] = useState<Draft>(toDraft(row));
   const [tagInput, setTagInput] = useState("");
   const [saving, setSaving] = useState(false);
-  const [confirmTrash, setConfirmTrash] = useState(false);
-  const [busy, setBusy] = useState<string | null>(null);
 
+  const dirty = JSON.stringify(draft) !== JSON.stringify(toDraft(base));
   useEffect(() => {
+    if (row.id === base.id && (dirty || tagInput)) return;
+    setBase(row);
     setDraft(toDraft(row));
-    setConfirmTrash(false);
     setTagInput("");
-  }, [row.id]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const dirty = JSON.stringify(draft) !== JSON.stringify(toDraft(row));
+  }, [row, base.id, dirty, tagInput]);
 
   const addTag = (raw: string) => {
     const parts = raw.split(",").map((t) => t.trim()).filter(Boolean);
@@ -123,6 +107,7 @@ export function LogDrawer({
     try {
       const pending = tagInput.trim() ? [...draft.tags, tagInput.trim()] : draft.tags;
       const saved = await api.editLog(row.id, {
+        base,
         kind: draft.kind,
         event: draft.event || null,
         matchLabel: draft.matchLabel || null,
@@ -131,8 +116,10 @@ export function LogDrawer({
         notes: draft.notes,
       });
       setTagInput("");
+      setDraft(toDraft(saved));
+      setBase(saved);
       onSaved(saved);
-      toasts.done("Saved to Drive. Teammates see it on their next sync.");
+      toasts.done("Saved locally. Workspace transfer queued.");
     } catch (e) {
       toasts.error(errorText(e));
     } finally {
@@ -140,18 +127,7 @@ export function LogDrawer({
     }
   };
 
-  const run = async (what: string, fn: () => Promise<unknown>) => {
-    setBusy(what);
-    try {
-      await fn();
-    } catch (e) {
-      toasts.error(errorText(e));
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  const disabled = !row.canEdit || saving;
+  const disabled = saving;
 
   return (
     <aside className="drawer" aria-label="Log details">
@@ -181,24 +157,9 @@ export function LogDrawer({
           </Primary>
         </div>
         <div className="btn-row">
-          <button
-            className="btn btn--small"
-            disabled={!row.webLink}
-            onClick={() => run("link", async () => {
-              await copyText(row.webLink!);
-              toasts.done("Drive link copied. Anyone in the shared drive can open it.");
-            })}
-          >
-            <Copy size={14} aria-hidden="true" /> Copy link
-          </button>
           <button className="btn btn--small" disabled={working !== null} onClick={onReveal}>
             <FolderOpen size={14} aria-hidden="true" /> {working === "reveal" ? "Downloading" : "Reveal in folder"}
           </button>
-          {row.webLink && (
-            <a className="btn btn--small btn--quiet" href={row.webLink} target="_blank" rel="noreferrer">
-              <ExternalLink size={14} aria-hidden="true" /> Drive
-            </a>
-          )}
         </div>
 
         <dl className="facts">
@@ -233,13 +194,12 @@ export function LogDrawer({
           <dd className="num">{dateTime(row.createdTime)}</dd>
           <dt>Came from</dt>
           <dd>{sourceLabel(row.source)}</dd>
-          <dt>Checksum</dt>
-          <dd className="mono selectable checksum">{row.md5 ?? "Not reported"}</dd>
+          <dt>SHA-256</dt>
+          <dd className="mono selectable checksum">{row.sha256 ?? "Not reported"}</dd>
         </dl>
 
         <section className="edit" aria-label="Edit details">
           <h3 className="section-title">Event, match, and notes</h3>
-          {!row.canEdit && <p className="notice">You can view this log, but your Drive access doesn't allow edits. Ask for Contributor access to the shared drive.</p>}
           <div className="edit__grid">
             <label className="field">
               <span className="field__label">Event</span>
@@ -314,50 +274,17 @@ export function LogDrawer({
             <span className="field__label">Notes</span>
             <textarea className="textarea" value={draft.notes} disabled={disabled} maxLength={4000} placeholder="What happened? Brownouts, comms drops, what to look at." onChange={(e) => setDraft({ ...draft, notes: e.target.value })} />
           </label>
-          {row.canEdit && (
             <div className="btn-row">
-              <Primary small disabled={!dirty && !tagInput.trim()} onClick={save}>
-                {saving ? "Saving" : "Save to Drive"}
+              <Primary small disabled={saving || (!dirty && !tagInput.trim())} onClick={save}>
+                {saving ? "Saving" : "Save changes"}
               </Primary>
               {dirty && (
-                <button className="btn btn--quiet" onClick={() => setDraft(toDraft(row))}>
+                <button className="btn btn--quiet" onClick={() => setDraft(toDraft(base))}>
                   Undo changes
                 </button>
               )}
             </div>
-          )}
         </section>
-
-        {row.canTrash && (
-          <section className="danger" aria-label="Delete">
-            {!confirmTrash ? (
-              <button className="btn btn--quiet btn--small" onClick={() => setConfirmTrash(true)}>
-                <Trash2 size={14} aria-hidden="true" /> Move to Drive trash
-              </button>
-            ) : (
-              <div className="confirm" role="alertdialog" aria-label="Confirm move to trash">
-                <p>Move this log to Drive's trash? It stays there for 30 days, and anyone in the shared drive can restore it.</p>
-                <div className="btn-row">
-                  <button
-                    className="btn btn--danger"
-                    autoFocus
-                    disabled={busy === "trash"}
-                    onClick={() => run("trash", async () => {
-                      await api.trashLog(row.id);
-                      toasts.done("Moved to Drive trash.");
-                      onTrashed();
-                    })}
-                  >
-                    <Trash2 size={14} aria-hidden="true" /> Move to trash
-                  </button>
-                  <button className="btn" onClick={() => setConfirmTrash(false)}>
-                    Keep it
-                  </button>
-                </div>
-              </div>
-            )}
-          </section>
-        )}
       </div>
     </aside>
   );

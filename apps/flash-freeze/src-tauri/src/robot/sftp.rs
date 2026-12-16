@@ -6,10 +6,10 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
-use md5::{Digest, Md5};
 use russh::client;
 use russh::keys::PublicKeyOrCertificate;
 use russh_sftp::client::SftpSession;
+use sha2::{Digest, Sha256};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 use super::{login_refused_message, unreachable_message, LogSource, Profile, RobotFile};
@@ -136,7 +136,7 @@ impl LogSource for SftpSource {
     async fn fetch(&self, path: &str, dest: &Path, progress: &(dyn Fn(u64) + Send + Sync)) -> Result<String> {
         let mut src = self.sftp.open(path).await.map_err(|e| robot_err("couldn't open the log on the robot", e))?;
         let mut out = tokio::fs::File::create(dest).await?;
-        let mut hasher = Md5::new();
+        let mut hasher = Sha256::new();
         let mut buf = vec![0u8; READ_BUF];
         let mut total = 0u64;
         loop {
@@ -151,9 +151,5 @@ impl LogSource for SftpSource {
         }
         out.sync_all().await?;
         Ok(format!("{:x}", hasher.finalize()))
-    }
-
-    async fn remove(&self, path: &str) -> Result<()> {
-        self.sftp.remove_file(path).await.map_err(|e| robot_err("couldn't delete the log on the robot", e))
     }
 }

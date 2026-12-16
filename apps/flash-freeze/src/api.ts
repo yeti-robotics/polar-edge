@@ -7,7 +7,7 @@ export type Controller = "roborio" | "systemcore" | "unknown";
 export type Kind = "match" | "practice" | "unknown";
 export type Source = "robot" | "usb" | "folder" | "driver_station" | "manual";
 export type JobState = "queued" | "uploading" | "verifying" | "done" | "duplicate" | "failed" | "paused" | "cancelled";
-export type RobotFileStatus = "new" | "pulled" | "in_drive" | "writing" | "temp";
+export type RobotFileStatus = "new" | "pulled" | "writing" | "temp";
 export type SortKey = "time" | "name" | "event" | "match" | "size" | "uploader" | "kind" | "enabled" | "disabled";
 
 export interface RobotStatus {
@@ -36,16 +36,13 @@ export interface QueueSummary {
 
 export interface Status {
   version: string;
-  signInAvailable: boolean;
-  account: string | null;
-  accountName: string | null;
-  signInExpired: boolean;
+  displayName: string;
+  pending: number;
   restoring: boolean;
   demo: boolean;
   libraryOpen: boolean;
   folderId: string | null;
   folderName: string | null;
-  sharedDrive: boolean;
   /** The folders in use right now (the Settings overrides only apply when the logs folder next opens). */
   stagingDir: string | null;
   cacheDir: string | null;
@@ -71,7 +68,8 @@ export interface LogRow {
   id: string;
   name: string;
   sizeBytes: number;
-  md5: string | null;
+  sha256: string | null;
+  revisions: Record<string, string[]>;
   createdTime: string;
   logTimeUtc: string | null;
   sortTime: string;
@@ -82,11 +80,8 @@ export interface LogRow {
   notes: string;
   uploaderName: string | null;
   uploaderEmail: string | null;
-  canTrash: boolean;
-  canEdit: boolean;
   controller: Controller;
   source: Source;
-  webLink: string | null;
   /** The controller serial the robot code logged; null if the log has none (or hasn't been read yet). */
   serial: string | null;
   /** Null until the log has been read. All zero means it has no Driver Station data. */
@@ -138,6 +133,7 @@ export interface RobotEntry {
 }
 
 export interface RobotMap {
+  revisions: Record<string,string[]>;
   robots: RobotEntry[];
 }
 
@@ -148,11 +144,11 @@ export interface ScanInfo {
   failed: number;
   current: string | null;
   lastError: string | null;
-  /** What a scan started now would read. `locked` logs aren't editable by this person. */
-  unread: { readable: number; locked: number };
+  unread: { readable: number };
 }
 
 export interface MetaEdit {
+  base: LogRow;
   kind: Kind;
   event: string | null;
   matchLabel: string | null;
@@ -164,7 +160,6 @@ export interface MetaEdit {
 export interface TagSummary {
   updated: number;
   unchanged: number;
-  notAllowed: number;
   failed: number;
   firstError: string | null;
 }
@@ -184,13 +179,13 @@ export interface Job {
   id: string;
   name: string;
   size: number;
-  md5: string;
+  sha256: string;
   meta: LogMeta;
   state: JobState;
   attempts: number;
   nextAttemptMs: number;
   bytesSent: number;
-  driveFileId: string | null;
+  logId: string | null;
   duplicateOf: string | null;
   error: string | null;
   createdAt: string;
@@ -200,7 +195,7 @@ export interface Job {
 export type QueueEvent =
   | { type: "changed"; job: Job }
   | { type: "progress"; jobId: string; bytesSent: number; size: number; bytesPerSec: number }
-  | { type: "verified"; jobId: string; driveFileId: string };
+  | { type: "verified"; jobId: string; logId: string };
 
 export interface RobotLog {
   path: string;
@@ -229,8 +224,11 @@ export interface ProfileOverride {
 }
 
 export interface AppConfig {
-  folderId: string | null;
-  folderName: string | null;
+  workspace: string | null;
+  workspaceId: string | null;
+  displayName: string;
+  deviceId: string;
+  reconcileSeconds: number;
   teamNumber: number;
   controller: Controller;
   roborio: ProfileOverride;
@@ -239,7 +237,6 @@ export interface AppConfig {
   stagingDir: string | null;
   cacheDir: string | null;
   autoPull: boolean;
-  freeRobotSpace: boolean;
   skipTemp: boolean;
   parallelUploads: number;
   bandwidthLimitKbps: number;
@@ -248,15 +245,11 @@ export interface AppConfig {
   firstRunDone: boolean;
 }
 
-export interface Location {
-  id: string;
+export interface Conflict {
   name: string;
-  kind: "shared_drive" | "my_drive" | "shared_with_me";
-}
-
-export interface BrowseFolder {
-  id: string;
-  name: string;
+  entity: string;
+  field: string;
+  versions: {revision: string; author: string; value: string}[];
 }
 
 export interface ImportReport {
@@ -270,7 +263,6 @@ export interface PullReport {
   queued: number;
   duplicates: number;
   skipped: string[];
-  freed: number;
 }
 
 export interface PullProgress {
@@ -305,19 +297,17 @@ export const api = {
   config: () => invoke<AppConfig>("get_config"),
   saveConfig: (config: AppConfig) => invoke<void>("save_config", { config }),
   finishFirstRun: (teamNumber: number, controller: Controller) => invoke<void>("finish_first_run", { teamNumber, controller }),
-  signIn: () => invoke<void>("sign_in"),
-  signOut: () => invoke<void>("sign_out"),
+  leaveDemo: () => invoke<void>("leave_demo"),
   startDemo: () => invoke<void>("start_demo"),
-  browseLocations: () => invoke<Location[]>("browse_locations"),
-  browseFolders: (parentId: string) => invoke<BrowseFolder[]>("browse_folders", { parentId }),
-  chooseFolder: (input: string) => invoke<void>("choose_folder", { input }),
+  conflicts: () => invoke<Conflict[]>("conflicts"),
+  resolve: (c: Conflict, choice: string) => invoke<void>("resolve", {entity:c.entity,field:c.field,parents:c.versions.map(v=>v.revision),choice}),
+  chooseFolder: (input: string, name: string) => invoke<void>("choose_folder", { input, name }),
   queryLogs: (filter: LogFilter) => invoke<QueryResult>("query_logs", { filter }),
   facets: () => invoke<Facets>("catalog_facets"),
   getLog: (id: string) => invoke<LogRow | null>("get_log", { id }),
   editLog: (id: string, edit: MetaEdit) => invoke<LogRow>("edit_log", { id, edit }),
   logIds: (filter: LogFilter) => invoke<string[]>("log_ids", { filter }),
   tagLogs: (ids: string[], tags: string[]) => invoke<TagSummary>("tag_logs", { ids, tags }),
-  trashLog: (id: string) => invoke<void>("trash_log", { id }),
   openLog: (id: string) => invoke<{ path: string; with: "advantagescope" | "default_app" }>("open_log", { id }),
   revealLog: (id: string) => invoke<string>("reveal_log", { id }),
   syncNow: () => invoke<CrawlStats>("sync_now"),
@@ -346,7 +336,7 @@ export const api = {
   startScan: () => invoke<void>("start_scan"),
   stopScan: () => invoke<void>("stop_scan"),
   robotMap: (refresh = false) => invoke<RobotMap>("get_robot_map", { refresh }),
-  saveRobotMap: (robots: RobotEntry[]) => invoke<RobotMap>("save_robot_map", { robots }),
+  saveRobotMap: (robots: RobotEntry[], base: RobotMap) => invoke<RobotMap>("save_robot_map", { robots, base }),
 };
 
 export type AppEvent =

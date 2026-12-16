@@ -1,4 +1,4 @@
-//! Queue and pull integration tests against the fake Drive and fake robots.
+//! Queue and pull integration tests against the local workspace and fake robots.
 //! No Google account or robot needed.
 
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -7,13 +7,11 @@ use std::time::Duration;
 
 use super::runner::{recover, tick, AppLibrary};
 use super::*;
-use crate::drive::fake::FakeDrive;
 use crate::logmeta::{Controller, Source};
 use crate::robot::fake::{demo_wpilog, FakeRobots};
 use crate::robot::profiles::{default_profile, HostOs};
 use crate::robot::pull::{self, PullOptions, Status};
 use crate::robot::RobotEnv;
-use crate::sync::tests::app_library;
 
 pub(crate) fn events() -> (EventSink, Arc<Mutex<Vec<QueueEvent>>>) {
     let log = Arc::new(Mutex::new(Vec::new()));
@@ -47,8 +45,8 @@ fn stage(lib: &AppLibrary, queue: &Queue, name: &str, bytes: &[u8]) -> Job {
     std::fs::create_dir_all(&dir).unwrap();
     let p = dir.join(name);
     std::fs::write(&p, bytes).unwrap();
-    let md5 = crate::drive::md5_file(&p).unwrap();
-    queue.enqueue(lib, &p, name, &md5, bytes.len() as u64, LogMeta::from_filename(name, None, Source::Folder), None).unwrap()
+    let sha256 = crate::sync::sha256_file(&p).unwrap();
+    queue.enqueue(lib, &p, name, &sha256, bytes.len() as u64, LogMeta::from_filename(name, None, Source::Folder), None).unwrap()
 }
 
 fn big(n: usize, seed: u8) -> Vec<u8> {
@@ -56,275 +54,11 @@ fn big(n: usize, seed: u8) -> Vec<u8> {
 }
 
 #[tokio::test]
-async fn uploads_verify_and_land_in_the_year_folder() {
-    let dir = tempfile::tempdir().unwrap();
-    let drive = FakeDrive::new("casey@team.org");
-    let lib = app_library(drive.clone(), dir.path());
-    let (sink, log) = events();
-    let queue = Arc::new(Queue::new(2, 0, sink));
-    let job = stage(&lib, &queue, "FRC_20260321_141503_NCWAK_Q12.wpilog", &big(3_000_000, 1));
-    wait_idle(&lib, &queue).await;
-
-    let done = lib.index.job(&job.id).unwrap().unwrap();
-    assert_eq!(done.state, JobState::Done, "{:?}", done.error);
-    let f = drive.get_file(done.drive_file_id.as_deref().unwrap()).await.unwrap();
-    assert_eq!(f.md5.as_deref(), Some(job.md5.as_str()));
-    let year = lib.index.folder_named(&lib.root_id, "2026").unwrap().expect("2026 folder made");
-    assert_eq!(f.parent.as_deref(), Some(year.as_str()));
-    assert_eq!(f.prop("ffEvent"), Some("NCWAK"));
-    assert_eq!(f.prop("ffBy"), Some("casey@team.org"));
-    assert!(lib.index.log(&f.id).unwrap().is_some(), "in the catalog at once, no poll needed");
-    assert!(log.lock().unwrap().iter().any(|e| matches!(e, QueueEvent::Verified { .. })), "the UI is told to freeze the row");
-    let cached = crate::download::cache_path(&lib.cache_dir(), &f.id, &f.name);
-    assert!(cached.exists(), "the staged copy becomes the cached copy");
-    assert!(!job.src.exists());
-}
-
-#[tokio::test]
-async fn the_same_bytes_upload_again_after_the_uploaded_log_left_drive() {
-    let dir = tempfile::tempdir().unwrap();
-    let drive = FakeDrive::new("casey@team.org");
-    let lib = app_library(drive.clone(), dir.path());
-    let (sink, _) = events();
-    let queue = Arc::new(Queue::new(2, 0, sink));
-    let bytes = big(300_000, 7);
-    let first = stage(&lib, &queue, "FRC_20260321_141503_NCWAK_Q12.wpilog", &bytes);
-    wait_idle(&lib, &queue).await;
-    let done = lib.index.job(&first.id).unwrap().unwrap();
-    assert_eq!(done.state, JobState::Done, "{:?}", done.error);
-
-    // Someone trashes it in Drive and the catalog catches up.
-    let id = done.drive_file_id.clone().unwrap();
-    drive.trash_file(&id).await.unwrap();
-    lib.index.apply_remote(&[], std::slice::from_ref(&id)).unwrap();
-    assert!(lib.index.log_with_md5(&first.md5).unwrap().is_none());
-
-    let again = stage(&lib, &queue, "FRC_20260321_141503_NCWAK_Q12.wpilog", &bytes);
-    assert_ne!(again.state, JobState::Duplicate, "a finished upload is not a pending one");
-    wait_idle(&lib, &queue).await;
-    let redone = lib.index.job(&again.id).unwrap().unwrap();
-    assert_eq!(redone.state, JobState::Done, "{:?}", redone.error);
-
-    // Still deduplicated while the first copy is waiting to upload.
-    drive.fail_next_requests(1000);
-    let other = big(300_000, 9);
-    let a = stage(&lib, &queue, "FRC_20260322_101010_NCWAK_Q13.wpilog", &other);
-    let b = stage(&lib, &queue, "FRC_20260322_101010_NCWAK_Q13.wpilog", &other);
-    assert_ne!(a.state, JobState::Duplicate);
-    assert_eq!(b.state, JobState::Duplicate, "same bytes already queued");
-    drive.fail_next_requests(0);
-}
-
-#[tokio::test]
-async fn an_uploaded_log_carries_its_mode_times_and_serial_into_drive() {
-    let dir = tempfile::tempdir().unwrap();
-    let drive = FakeDrive::new("casey@team.org");
-    let lib = app_library(drive.clone(), dir.path());
-    let (sink, _) = events();
-    let queue = Arc::new(Queue::new(2, 0, sink));
-
-    // Disabled 0-20 s, auto 20-35 s, teleop 35-170 s, then disabled to the end at 200 s.
-    let mut w = crate::wpilog::tests::Writer::new();
-    let en = w.start("/DriverStation/Enabled", "boolean");
-    let au = w.start("/DriverStation/Autonomous", "boolean");
-    let serial = w.start("/SystemStats/SerialNumber", "string");
-    let v = w.start("/Battery/Voltage", "double");
-    w.text(serial, 0.0, "03260A73");
-    w.bool(en, 0.0, false);
-    w.bool(au, 0.0, false);
-    w.bool(au, 20.0, true);
-    w.bool(en, 20.0, true);
-    w.bool(au, 35.0, false);
-    w.bool(en, 170.0, false);
-    w.noise(v, 200.0);
-
-    let job = stage(&lib, &queue, "akit_26-05-01_15-51-52_hopper_q83.wpilog", &w.out);
-    wait_idle(&lib, &queue).await;
-    let done = lib.index.job(&job.id).unwrap().unwrap();
-    assert_eq!(done.state, JobState::Done, "{:?}", done.error);
-
-    let f = drive.get_file(done.drive_file_id.as_deref().unwrap()).await.unwrap();
-    assert_eq!(f.prop("ffModes"), Some("50,15,135,0"));
-    assert_eq!(f.prop("ffSerial"), Some("03260A73"));
-    let row = lib.index.log(&f.id).unwrap().unwrap();
-    assert_eq!(row.modes.map(|m| (m.disabled, m.auto, m.teleop)), Some((50, 15, 135)));
-    assert_eq!(row.serial.as_deref(), Some("03260A73"));
-    assert_eq!(lib.unread_counts().unwrap().readable, 0, "nothing left for the scan button");
-}
-
-#[tokio::test]
-async fn a_file_that_is_not_a_wpilog_still_uploads() {
-    let dir = tempfile::tempdir().unwrap();
-    let drive = FakeDrive::new("casey@team.org");
-    let lib = app_library(drive.clone(), dir.path());
-    let (sink, _) = events();
-    let queue = Arc::new(Queue::new(1, 0, sink));
-    let job = stage(&lib, &queue, "FRC_20260321_141503.wpilog", b"just some bytes");
-    wait_idle(&lib, &queue).await;
-    let done = lib.index.job(&job.id).unwrap().unwrap();
-    assert_eq!(done.state, JobState::Done);
-    let f = drive.get_file(done.drive_file_id.as_deref().unwrap()).await.unwrap();
-    assert_eq!(f.prop("ffModes"), Some("0,0,0,0"), "marked as read, so the scan won't fetch it again");
-    assert_eq!(f.prop("ffSerial"), None);
-}
-
-#[tokio::test]
-async fn killing_the_app_mid_upload_resumes_without_loss_or_duplicates() {
-    let dir = tempfile::tempdir().unwrap();
-    let db = dir.path().join("index.sqlite");
-    let drive = FakeDrive::new("casey@team.org");
-    drive.set_upload_speed(20_000_000); // slow enough to kill part way
-    let bytes = big(8_000_000, 7);
-    let job_id;
-    {
-        let lib = app_library(drive.clone(), dir.path());
-        let lib = Arc::new(crate::sync::Library { index: crate::index::Index::open(&db).unwrap(), ..Arc::try_unwrap(lib).ok().unwrap() });
-        let (sink, _) = events();
-        let queue = Arc::new(Queue::new(1, 0, sink));
-        job_id = stage(&lib, &queue, "FRC_20260321_141503_NCWAK_Q12.wpilog", &bytes).id;
-        tick(&queue, &lib).unwrap();
-        // Wait until some bytes are on the server, then "kill" everything.
-        for _ in 0..200 {
-            if lib.index.job(&job_id).unwrap().unwrap().session.is_some() && drive.open_sessions() == 1 {
-                tokio::time::sleep(Duration::from_millis(80)).await;
-                break;
-            }
-            tokio::time::sleep(Duration::from_millis(5)).await;
-        }
-        queue.pause_all(); // the closest a test gets to pulling the plug: tasks stop mid-chunk
-        tokio::time::sleep(Duration::from_millis(50)).await;
-        let j = lib.index.job(&job_id).unwrap().unwrap();
-        assert!(j.session.is_some(), "the session was journaled before the bytes");
-        // Simulate the crash leaving the row mid-upload.
-        let mut stuck = j.clone();
-        stuck.state = JobState::Uploading;
-        lib.index.put_job(&stuck).unwrap();
-    }
-    assert!(drive.all_files().is_empty(), "nothing finished before the kill");
-
-    // Restart: a new app on the same database.
-    drive.set_upload_speed(0);
-    let lib = app_library(drive.clone(), dir.path());
-    let lib = Arc::new(crate::sync::Library { index: crate::index::Index::open(&db).unwrap(), ..Arc::try_unwrap(lib).ok().unwrap() });
-    assert_eq!(recover(&lib).unwrap(), 1);
-    let (sink, _) = events();
-    let queue = Arc::new(Queue::new(1, 0, sink));
-    wait_idle(&lib, &queue).await;
-
-    let j = lib.index.job(&job_id).unwrap().unwrap();
-    assert_eq!(j.state, JobState::Done, "{:?}", j.error);
-    let files = drive.files_named("FRC_20260321_141503_NCWAK_Q12.wpilog");
-    assert_eq!(files.len(), 1, "stored once");
-    assert_eq!(drive.content(&files[0].id).unwrap(), bytes, "byte for byte");
-}
-
-#[tokio::test]
-async fn unplugged_wifi_retries_and_resumes_from_the_server_offset() {
-    let dir = tempfile::tempdir().unwrap();
-    let drive = FakeDrive::new("casey@team.org");
-    let lib = app_library(drive.clone(), dir.path());
-    let (sink, _) = events();
-    let queue = Arc::new(Queue::new(1, 0, sink));
-    let bytes = big(5_000_000, 3);
-    drive.drop_upload_after(2_000_000);
-    let job = stage(&lib, &queue, "FRC_20260315_183012.wpilog", &bytes);
-    wait_idle(&lib, &queue).await;
-    let j = lib.index.job(&job.id).unwrap().unwrap();
-    assert_eq!(j.state, JobState::Done);
-    assert_eq!(j.attempts, 1, "one failed attempt, then success");
-    let f = &drive.files_named("FRC_20260315_183012.wpilog")[0];
-    assert_eq!(drive.content(&f.id).unwrap(), bytes);
-}
-
-#[tokio::test]
-async fn a_checksum_mismatch_is_never_accepted() {
-    let dir = tempfile::tempdir().unwrap();
-    let drive = FakeDrive::new("casey@team.org");
-    let lib = app_library(drive.clone(), dir.path());
-    let (sink, _) = events();
-    let queue = Arc::new(Queue::new(1, 0, sink));
-    drive.corrupt_next_upload();
-    let job = stage(&lib, &queue, "FRC_20260315_183012.wpilog", &big(600_000, 9));
-    wait_idle(&lib, &queue).await;
-    let j = lib.index.job(&job.id).unwrap().unwrap();
-    assert_eq!(j.state, JobState::Done);
-    assert_eq!(j.attempts, 1, "the mangled upload was retried");
-    let files = drive.files_named("FRC_20260315_183012.wpilog");
-    assert_eq!(files.len(), 1, "the bad copy went to the trash");
-    assert_eq!(files[0].md5.as_deref(), Some(job.md5.as_str()));
-}
-
-#[tokio::test]
-async fn server_errors_back_off_then_succeed_and_permanent_errors_stop() {
-    let dir = tempfile::tempdir().unwrap();
-    let drive = FakeDrive::new("casey@team.org");
-    let lib = app_library(drive.clone(), dir.path());
-    let (sink, _) = events();
-    let queue = Arc::new(Queue::new(1, 0, sink));
-    drive.fail_next_requests(3);
-    let job = stage(&lib, &queue, "FRC_20260315_183012.wpilog", &big(100_000, 1));
-    wait_idle(&lib, &queue).await;
-    let j = lib.index.job(&job.id).unwrap().unwrap();
-    assert_eq!(j.state, JobState::Done);
-    assert!(j.attempts >= 1);
-
-    // A viewer can't upload: that needs a person, not endless retries.
-    drive.set_role("casey@team.org", crate::drive::fake::Role::Viewer);
-    let j2 = stage(&lib, &queue, "FRC_20260316_183012.wpilog", &big(1000, 2));
-    wait_idle(&lib, &queue).await;
-    let j2 = lib.index.job(&j2.id).unwrap().unwrap();
-    assert_eq!(j2.state, JobState::Failed);
-    assert!(j2.error.as_deref().unwrap_or_default().contains("insufficient"));
-}
-
-#[tokio::test]
-async fn an_expired_session_starts_over_cleanly() {
-    let dir = tempfile::tempdir().unwrap();
-    let drive = FakeDrive::new("casey@team.org");
-    let lib = app_library(drive.clone(), dir.path());
-    let (sink, _) = events();
-    let queue = Arc::new(Queue::new(1, 0, sink));
-    let bytes = big(400_000, 4);
-    let mut job = stage(&lib, &queue, "FRC_20260315_183012.wpilog", &bytes);
-    job.session = Some("https://fake.upload/session/stale".into());
-    job.attempts = 1;
-    lib.index.put_job(&job).unwrap();
-    wait_idle(&lib, &queue).await;
-    assert_eq!(lib.index.job(&job.id).unwrap().unwrap().state, JobState::Done);
-    assert_eq!(drive.files_named("FRC_20260315_183012.wpilog").len(), 1);
-}
-
-#[tokio::test]
-async fn a_lost_create_response_is_found_by_the_job_key() {
-    let dir = tempfile::tempdir().unwrap();
-    let drive = FakeDrive::new("casey@team.org");
-    let lib = app_library(drive.clone(), dir.path());
-    let (sink, _) = events();
-    let queue = Arc::new(Queue::new(1, 0, sink));
-    let job = stage(&lib, &queue, "FRC_20260315_183012.wpilog", &big(300_000, 5));
-    wait_idle(&lib, &queue).await;
-    // Pretend the app never heard back: forget the result and run again.
-    let mut j = lib.index.job(&job.id).unwrap().unwrap();
-    let cached = crate::download::cache_path(&lib.cache_dir(), j.drive_file_id.as_deref().unwrap(), &j.name);
-    std::fs::copy(&cached, &j.src).unwrap();
-    j.state = JobState::Queued;
-    j.drive_file_id = None;
-    j.session = None;
-    j.attempts = 1;
-    lib.index.put_job(&j).unwrap();
-    lib.index.apply_remote(&[], &[cached.parent().unwrap().file_name().unwrap().to_string_lossy().to_string()]).unwrap();
-    wait_idle(&lib, &queue).await;
-    assert_eq!(drive.files_named("FRC_20260315_183012.wpilog").len(), 1, "no second copy");
-}
-
-#[tokio::test]
 async fn pause_resume_and_cancel() {
     let dir = tempfile::tempdir().unwrap();
-    let drive = FakeDrive::new("casey@team.org");
-    drive.set_upload_speed(4_000_000);
-    let lib = app_library(drive.clone(), dir.path());
+    let lib = crate::sync::tests::library(dir.path(), "pc");
     let (sink, _) = events();
-    let queue = Arc::new(Queue::new(1, 0, sink));
+    let queue = Arc::new(Queue::new(1, 4_000_000, sink));
     let a = stage(&lib, &queue, "FRC_20260315_183012.wpilog", &big(2_000_000, 1));
     let b = stage(&lib, &queue, "FRC_20260316_183012.wpilog", &big(2_000_000, 2));
 
@@ -338,22 +72,19 @@ async fn pause_resume_and_cancel() {
     tokio::time::sleep(Duration::from_millis(50)).await;
     assert_eq!(lib.index.job(&a.id).unwrap().unwrap().state, JobState::Paused);
     assert_eq!(lib.index.job(&b.id).unwrap().unwrap().state, JobState::Cancelled);
-    assert!(!b.src.exists(), "a cancelled job's staged copy is removed");
+    assert!(b.src.exists(), "a cancelled job's staged copy is retained");
 
-    drive.set_upload_speed(0);
     queue.resume_job(&lib, &a.id).unwrap();
     wait_idle(&lib, &queue).await;
     assert_eq!(lib.index.job(&a.id).unwrap().unwrap().state, JobState::Done);
-    assert_eq!(drive.all_files().len(), 1);
+    assert_eq!(lib.index.log_count().unwrap(), 1);
     assert_eq!(lib.index.clear_finished_jobs().unwrap(), 2);
 }
 
 #[tokio::test]
 async fn runs_jobs_in_parallel_up_to_the_limit() {
     let dir = tempfile::tempdir().unwrap();
-    let drive = FakeDrive::new("casey@team.org");
-    drive.set_upload_speed(10_000_000);
-    let lib = app_library(drive.clone(), dir.path());
+    let lib = crate::sync::tests::library(dir.path(), "pc");
     let peak = Arc::new(AtomicUsize::new(0));
     let (sink, _) = events();
     let queue = Arc::new(Queue::new(3, 0, sink));
@@ -368,15 +99,14 @@ async fn runs_jobs_in_parallel_up_to_the_limit() {
         }
         tokio::time::sleep(Duration::from_millis(5)).await;
     }
-    assert_eq!(drive.all_files().len(), 6);
+    assert_eq!(lib.index.log_count().unwrap(), 6);
     assert_eq!(peak.load(Ordering::Relaxed), 3);
 }
 
 #[tokio::test]
 async fn bandwidth_limit_slows_uploads() {
     let dir = tempfile::tempdir().unwrap();
-    let drive = FakeDrive::new("casey@team.org");
-    let lib = app_library(drive.clone(), dir.path());
+    let lib = crate::sync::tests::library(dir.path(), "pc");
     let (sink, _) = events();
     let queue = Arc::new(Queue::new(1, 2_000_000, sink));
     let started = std::time::Instant::now();
@@ -387,8 +117,7 @@ async fn bandwidth_limit_slows_uploads() {
 
 async fn pull_from(controller: Controller) {
     let dir = tempfile::tempdir().unwrap();
-    let drive = FakeDrive::new("casey@team.org");
-    let lib = app_library(drive.clone(), dir.path());
+    let lib = crate::sync::tests::library(dir.path(), "pc");
     let (sink, _) = events();
     let queue = Arc::new(Queue::new(2, 0, sink));
     let robots = FakeRobots::new();
@@ -415,7 +144,7 @@ async fn pull_from(controller: Controller) {
     let report = pull::pull(&conn, &lib, &queue, &chosen, &|_, _, _| {}).await.unwrap();
     assert_eq!((report.copied, report.queued), (3, 3));
     wait_idle(&lib, &queue).await;
-    assert_eq!(drive.all_files().len(), 3);
+    assert_eq!(lib.index.log_count().unwrap(), 3);
     let q12 = lib.index.query(&crate::index::LogFilter { text: Some("Q12".into()), ..Default::default() }).unwrap();
     assert_eq!(q12.rows[0].controller, controller.as_str(), "control system comes from the profile used");
     assert_eq!(q12.rows[0].source, "robot");
@@ -426,13 +155,9 @@ async fn pull_from(controller: Controller) {
     let r2 = pull::pull(&conn, &lib, &queue, &[], &|_, _, _| {}).await.unwrap();
     assert_eq!(r2.copied, 0);
 
-    // Free robot space is off by default; when run, it deletes only verified files.
-    let freed = pull::free_space(&conn, &lib).await.unwrap();
-    assert_eq!(freed, 3);
-    assert!(robot.has_file(&format!("{home}/{prefix}_TBD_0a1b2c3d4e5f6a7b.wpilog")), "never-pulled files stay");
-    assert_eq!(robot.file_count(), 2);
+    assert_eq!(robot.file_count(), 5);
+    assert!(robot.removed().is_empty());
 }
-
 #[tokio::test]
 async fn pulls_from_a_roborio() {
     pull_from(Controller::Roborio).await;
@@ -464,29 +189,50 @@ async fn the_toggle_picks_each_profiles_login_and_folders() {
 }
 
 #[tokio::test]
-async fn free_space_never_deletes_an_unverified_or_changed_file() {
-    let dir = tempfile::tempdir().unwrap();
-    let drive = FakeDrive::new("casey@team.org");
-    let lib = app_library(drive.clone(), dir.path());
-    let (sink, _) = events();
-    let queue = Arc::new(Queue::new(1, 0, sink));
-    let robots = FakeRobots::new();
-    let path = "/home/lvuser/logs/FRC_20261120_183012.wpilog";
-    robots.roborio.add_file(path, demo_wpilog(3, 1), 100);
-    let env = RobotEnv::Fake(robots.clone());
-    let conn = env.connect(&default_profile(Controller::Roborio, 3506, HostOs::Mac)).await.unwrap();
-
-    drive.fail_next_requests(1000); // Drive is down: the upload can't verify
-    pull::pull(&conn, &lib, &queue, &[path.to_string()], &|_, _, _| {}).await.unwrap();
+async fn simultaneous_identical_imports_and_filename_collisions() {
+    let tmp = tempfile::tempdir().unwrap();
+    let a = crate::sync::tests::library(tmp.path(), "a");
+    let b = crate::sync::tests::library(tmp.path(), "b");
+    let qa = Arc::new(Queue::new(2, 0, events().0));
+    let qb = Arc::new(Queue::new(2, 0, events().0));
+    let name = "akit_26-04-11_21-50-36_nccmp_q80.wpilog";
+    let job = stage(&a, &qa, name, b"same");
+    stage(&b, &qb, name, b"same");
+    stage(&a, &qa, name, b"diff");
+    tokio::join!(wait_idle(&a, &qa), wait_idle(&b, &qb));
+    for lib in [&a, &b] {
+        lib.refresh().unwrap();
+        assert_eq!(lib.index.log_count().unwrap(), 2);
+        assert!(lib.index.jobs().unwrap().iter().all(|j| j.state == JobState::Done));
+    }
+    assert_eq!(stage(&a, &qa, "alias.wpilog", b"same").state, JobState::Duplicate);
+    assert_eq!(std::fs::read(a.root.join("2026").join(job.sha256).join(name)).unwrap(), b"same");
+}
+#[tokio::test]
+async fn crash_after_rename_disconnection_and_catalog_rebuild() {
+    let tmp = tempfile::tempdir().unwrap();
+    let lib = crate::sync::tests::library(tmp.path(), "a");
+    let queue = Arc::new(Queue::new(1, 0, events().0));
+    let mut job = stage(&lib, &queue, "FRC_20260315_183012.wpilog", b"test");
+    let dir = lib.log_dir("2026", &job.sha256).unwrap();
+    std::fs::copy(&job.src, dir.join(&job.name)).unwrap();
+    std::fs::write(dir.join(".part"), "truncated").unwrap();
+    job.state = JobState::Verifying;
+    lib.index.put_job(&job).unwrap();
+    let catalog = lib.staging.parent().unwrap().join("catalog.sqlite");
+    drop(lib);
+    std::fs::remove_file(catalog).unwrap();
+    let lib = crate::sync::tests::library(tmp.path(), "a");
+    assert_eq!(recover(&lib).unwrap(), 1);
+    let parked = tmp.path().join("offline");
+    std::fs::rename(&lib.root, &parked).unwrap();
     tick(&queue, &lib).unwrap();
     tokio::time::sleep(Duration::from_millis(100)).await;
-    assert_eq!(pull::free_space(&conn, &lib).await.unwrap(), 0, "not verified in Drive yet");
-    assert!(robots.roborio.has_file(path));
-
-    drive.fail_next_requests(0);
+    let pending = lib.index.job(&job.id).unwrap().unwrap();
+    assert!(pending.error.is_some() && pending.src.exists());
+    std::fs::rename(parked, &lib.root).unwrap();
     wait_idle(&lib, &queue).await;
-    // The robot rewrote the file since we copied it: hands off.
-    robots.roborio.add_file(path, demo_wpilog(4, 1), 101);
-    assert_eq!(pull::free_space(&conn, &lib).await.unwrap(), 0);
-    assert!(robots.roborio.has_file(path));
+    assert_eq!(lib.index.job(&job.id).unwrap().unwrap().state, JobState::Done);
+    assert_eq!(lib.index.log_count().unwrap(), 1);
+    assert!(job.src.exists());
 }

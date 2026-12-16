@@ -1,8 +1,4 @@
-//! Getting logs off the robot. A `LogSource` lists, copies, and (only when the
-//! user allows it, after a verified upload) deletes log files. `SftpSource`
-//! talks to a real roboRIO or Systemcore over SSH/SFTP; `FakeRobot` stands in
-//! for either in tests and demo mode.
-
+//! Read-only robot access. The SFTP adapter and fake robot both list and copy logs.
 pub mod fake;
 pub mod ledger;
 pub mod profiles;
@@ -42,9 +38,8 @@ pub trait LogSource: Send + Sync {
     async fn list(&self) -> Result<Vec<RobotFile>>;
     /// Current (size, mtime) of a file, or `None` if it is gone.
     async fn stat(&self, path: &str) -> Result<Option<(u64, i64)>>;
-    /// Copy a file to `dest`, streaming. Returns the md5 of the bytes written.
+    /// Copy a file to `dest`, streaming. Returns the sha256 of the bytes written.
     async fn fetch(&self, path: &str, dest: &Path, progress: &(dyn Fn(u64) + Send + Sync)) -> Result<String>;
-    async fn remove(&self, path: &str) -> Result<()>;
 }
 
 /// An open connection to a robot.
@@ -77,9 +72,6 @@ impl LogSource for RobotConn {
     }
     async fn fetch(&self, path: &str, dest: &Path, progress: &(dyn Fn(u64) + Send + Sync)) -> Result<String> {
         delegate!(self, r => r.fetch(path, dest, progress).await)
-    }
-    async fn remove(&self, path: &str) -> Result<()> {
-        delegate!(self, r => r.remove(path).await)
     }
 }
 

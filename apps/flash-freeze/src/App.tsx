@@ -1,3 +1,4 @@
+import { ConflictReview } from "./components/ConflictReview";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { Download } from "lucide-react";
@@ -75,19 +76,19 @@ export default function App() {
         const skipped = r.skipped.length ? ` ${r.skipped.length} skipped: ${r.skipped[0]}${r.skipped.length > 1 ? ", and more" : ""}.` : "";
         if (r.copied === 0 && r.skipped.length === 0) toasts.info("Nothing new on the robot.");
         else if (r.copied === 0) toasts.error(`Nothing pulled.${skipped}`);
-        else toasts.done(`${plural(r.copied, "log")} off the robot.${r.duplicates ? ` ${r.duplicates} already in Drive.` : ""}${r.queued ? " Uploading now." : ""}${r.freed ? ` Freed ${r.freed} on the robot.` : ""}${skipped}`);
+        else toasts.done(`${plural(r.copied, "log")} off the robot.${r.duplicates ? ` ${r.duplicates} already queued or verified.` : ""}${r.queued ? " Saved locally." : ""}${skipped}`);
       }),
       on<string>("pull-error", (e) => {
         refreshSoon();
         toasts.error(e);
       }),
       on<string[]>("ds-offer", (paths) =>
-        toasts.info(`${plural(paths.length, "new Driver Station log")}. Upload ${paths.length === 1 ? "it" : "them"}?`, {
+        toasts.info(`${plural(paths.length, "new Driver Station log")}. Import ${paths.length === 1 ? "it" : "them"}?`, {
           label: "Upload",
           run: () =>
             api
               .importPaths(paths, "driver_station")
-              .then((r) => toasts.done(r.queued ? `${plural(r.queued, "log")} queued.` : "Already in Drive."))
+              .then((r) => toasts.done(r.queued ? `${plural(r.queued, "log")} queued.` : "Already queued or verified."))
               .catch((e) => toasts.error(errorText(e))),
         }),
       ),
@@ -136,8 +137,8 @@ export default function App() {
         api
           .importPaths(p.paths, "manual")
           .then((r) => {
-            if (r.queued) toasts.done(`${plural(r.queued, "log")} queued for Drive.${r.duplicates ? ` ${r.duplicates} already there.` : ""}`);
-            else if (r.duplicates) toasts.info("Already in Drive. Stored once.");
+            if (r.queued) toasts.done(`${plural(r.queued, "log")} queued for the workspace.${r.duplicates ? ` ${r.duplicates} already there.` : ""}`);
+            else if (r.duplicates) toasts.info("Already queued or verified.");
             else toasts.info("No .wpilog files in that drop.");
           })
           .catch((err) => toasts.error(errorText(err)));
@@ -171,9 +172,10 @@ export default function App() {
   const queueCount = status.queue.active + status.queue.waiting + status.queue.failed;
   return (
     <div className="shell">
-      <Rail view={view} onView={setView} queueCount={queueCount} robotNew={status.robot.newCount ?? 0} demo={status.demo} version={status.version} who={status.accountName ?? status.account} />
+      <Rail view={view} onView={setView} queueCount={queueCount} robotNew={status.robot.newCount ?? 0} demo={status.demo} version={status.version} who={status.displayName} />
       <StatusBar status={status} uploadRate={uploadRate} onView={setView} />
-      <main className="main">
+      <main className="main" key={status.folderId + status.displayName}>
+        <ConflictReview toasts={toasts} />
         {updater.version && view !== "settings" && (
           <div className="banner">
             <Download size={16} aria-hidden="true" /> Flash Freeze {updater.version} is ready.
@@ -190,7 +192,7 @@ export default function App() {
       {dropping && (
         <div className="drop" aria-hidden="true">
           <div className="drop__card">
-            <strong className="section-title">Drop to upload</strong>
+            <strong className="section-title">Drop to import</strong>
             <span className="muted">.wpilog files or folders. The same log twice is stored once.</span>
           </div>
         </div>

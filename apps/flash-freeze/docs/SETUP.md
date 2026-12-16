@@ -1,21 +1,12 @@
 # Flash Freeze setup
 
-This is the one-time setup for YETI Robotics (FRC Team 3506). You need it once
-per team, not once per student. Students only install the app and sign in.
+## Use an installed copy
 
-You will need:
-
-- A Google Workspace account that can create Google Cloud projects (the YETI
-  Workspace, or any account that can).
-- Someone with admin rights to create a shared drive.
-- Permission to add secrets to `yeti-robotics/polar-edge` for signed releases.
-- A Mac or Windows PC to build on, if you want to build locally.
-
-Every command below is meant to be copied and pasted. Lines that start with
-`$` are typed into a terminal (Terminal on Mac, PowerShell on Windows); leave
-out the `$`. App file paths are relative to `apps/flash-freeze`.
-
----
+1. Pick an existing team folder or create an empty one. Give only trusted teammates access to it. For Google Drive, install and configure **Google Drive for desktop** and mount the team folder first. OneDrive, Dropbox, network shares and ordinary local directories also work.
+2. Have one person initialize the folder. Enter a display name, choose **Choose workspace**, and select the library root itself. Flash Freeze checks the folder, creates the hidden `.flash-freeze` directory and verifies a test write. Keep this directory available offline if the provider supports it. Wait for `.flash-freeze/workspace-v1` and `records/` to propagate before other laptops join. Avoid independently initializing disconnected copies.
+3. Select the team number and controller. Other laptops choose the same synchronized root. Records populate the catalog automatically. **Refresh workspace** in Logs checks the folder immediately. External providers control cloud delivery and permissions.
+4. In Settings, change the reconciliation interval (default 15 seconds) or choose **Change workspace or name**. Pause active log transfers and finish any pull or scan first. Select the original folder again to resume its queue. Changing libraries disables automatic pulls. Check the team and controller before enabling them again. Display names are labels anyone can enter. Each installation generates its own device ID.
+5. Keep staging and cache on local storage outside all team roots. Back up staged logs before managing disk space. Clearing finished jobs removes history only. Verify independent backups before doing any manual cleanup on a robot.
 
 ## 1. Tools for building (developers only)
 
@@ -39,62 +30,36 @@ Skip this if you only download installers from GitHub Releases.
    $ pnpm --filter flash-freeze demo
    ```
 
-## 2. Google Cloud: the OAuth client
+## 2. Local data and recovery
 
-Flash Freeze signs each person in with their own Google account. Google needs
-an "OAuth client" so it knows which app is asking. It is the same process as
-Permafrost (see Permafrost's `docs/SETUP.md` if you have done it before).
+Settings are in `config.json` below `~/Library/Application Support/org.yeti3506.flashfreeze` on macOS or `%APPDATA%\org.yeti3506.flashfreeze` on Windows. Local library data lives under `workspaces/<workspace-v1 value>/`. Never synchronize this app data directory.
 
-1. Go to https://console.cloud.google.com and create a project named
-   `Flash Freeze` (top bar, project picker, **New project**).
-2. **APIs & Services > Library**: search for **Google Drive API** and click
-   **Enable**.
-3. **APIs & Services > OAuth consent screen** (Google now calls it
-   **Google Auth Platform**):
-   - **User type**: pick **Internal** if every student signs in with a YETI
-     Workspace account. Internal skips Google's review and the 100 user cap.
-     Pick **External** if anyone uses a personal Gmail account. (This is open
-     question 2 in SPEC.md section 15. External, unpublished apps show an
-     "unverified app" screen and are capped at 100 users, which is fine for one team.)
-   - App name `Flash Freeze`, support email, developer email.
-   - **Scopes / Data access**: add `.../auth/drive`, `openid`, and `email`.
-     Flash Freeze needs the full Drive scope because it must see logs other
-     people uploaded; the narrower `drive.file` scope would hide them.
-   - If External and still in testing, add each student under **Test users**,
-     or publish the app.
-4. **APIs & Services > Credentials > Create credentials > OAuth client ID**:
-   - Application type: **Desktop app**. Name: `Flash Freeze desktop`.
-   - Click **Download JSON**.
-5. For local builds, save that file as `src-tauri/google-oauth.json`. It is
-   gitignored. Never commit it.
-6. For GitHub builds, add two repo secrets. Open the JSON, copy `client_id`
-   and `client_secret`, and run (with the GitHub CLI signed in):
+- `catalog.sqlite` is the derived view. To rebuild, quit the app, back up the entire local directory, then move only `catalog.sqlite` and its matching `-wal` and `-shm` aside. Reopen and refresh.
+- **Never discard `catalog.journal.sqlite`, its sidecars or staging.** They hold pending work, local records, transfer history and the pull ledger. A new laptop can reconstruct published data from the shared directory. It cannot reconstruct another laptop's unpublished work.
+- A disconnected folder leaves the local catalog available. Reconnect the same mount or select its moved location. A missing or different marker blocks publication. Restore write access to resume publication. A checksum conflict needs inspection. Preserve both copies before repairing a damaged file.
+- Copy limits apply to Flash Freeze writes. Provider bandwidth and cloud completion are outside the app. Cloud placeholders may require connectivity to open. Keep the workspace path short on Windows.
+
+## 3. Migrate an existing library
+
+Use one migration laptop. Keep the old version and its credentials available until the team has checked the result. Freeze edits on other laptops. Back up the shared tree, including hidden files, and each laptop's app data. Do not put the SQLite backup in the workspace.
+
+1. In the last API-based release, sign in using the original OAuth client, open the correct folder, finish uploads and run Sync now. Check the log count, tags, notes and mappings. If the catalog is stale, stop and recover it with the original client. Private app properties are unavailable through the filesystem. A new client cannot reliably recover them. The export captures the fields the old app indexed, including descriptions as notes, tag slots as tags, corrected fields, source, times, serial and uploader. Preserve a separate original-client export for unknown properties, missing records or raw values the old catalog normalized. Keep any unresolved jobs and their staging for manual import.
+2. Quit the old app. Locate `libraries/<Drive folder ID>/index.sqlite` in the old app data directory. Make a consistent export with the SQLite CLI, substituting absolute local paths. Keep it private because the old database can contain upload session URLs and personal information.
+
+   ```sh
+   sqlite3 "/path/to/index.sqlite" ".backup '/path/to/legacy-backup.sqlite'"
+   sqlite3 "/path/to/legacy-backup.sqlite" "PRAGMA integrity_check; SELECT COUNT(*) FROM logs;"
    ```
-   $ gh secret set FLASHFREEZE_GOOGLE_CLIENT_ID --repo yeti-robotics/polar-edge
-   $ gh secret set FLASHFREEZE_GOOGLE_CLIENT_SECRET --repo yeti-robotics/polar-edge
+
+3. Make the existing WPILOG tree and `.flash-freeze/robots.txt` available locally through the provider. Confirm that all expected serials and names are present. For a full offline migration hydrate the files on this laptop first. The importer reads existing logs in place. It writes only workspace metadata. From `apps/flash-freeze`, with both versions closed, run
+
+   ```sh
+   cargo run --locked --release --manifest-path src-tauri/Cargo.toml --example migrate -- "/path/to/legacy-backup.sqlite" "/path/to/team-folder"
    ```
-   Each command asks you to paste the value. A desktop client secret is not
-   truly secret (PKCE protects the sign-in), but it still stays out of the repo.
 
-The signed release workflow requires both secrets. Development and pull request
-builds can exercise the demo without them.
-
-## 3. The shared drive
-
-1. A Workspace admin opens https://drive.google.com, **Shared drives > New**,
-   and names it something like `YETI Robot Logs`.
-2. **Manage members**: add team members.
-   - **Content manager** can add, edit, and move logs to the trash. Give this
-     to anyone who should be able to delete a bad log.
-   - **Contributor** can add logs and edit tags and notes, but cannot trash.
-   - **Viewer** can browse and open logs only.
-
-   Flash Freeze reads each person's real permissions from Drive
-   (`capabilities.canTrash`), so the Delete button only shows when Drive allows it.
-3. Keep membership to team members and mentors. Logs can hold strategy data,
-   and shared drive membership is the only access control.
-4. On first run, each person picks this shared drive (or a folder inside it).
-   Flash Freeze makes one folder per year inside it, like `2027/`.
+4. The tool targets the 0.2.1 schema. It matches name, size and legacy MD5, computes SHA-256 and reads WPILOG metadata. It skips hidden folders and searches up to three folder levels. Missing, ambiguous, malformed or changed inputs need review. Correct them from backups and rerun. Deterministic initial revisions make retries safe. Do not edit `robots.txt` after migration. The Robots settings now publish per-serial changes.
+5. Open the root on a fresh installation, refresh, and compare distinct hashes, notes, tags, controller corrections, uploader labels and robot names with the export. Resolve any conflicting versions. Index remaining untracked files through **Settings > Scan existing logs**. This explicit action may hydrate every unindexed legacy log on that laptop. For a library with only a mapping and no old catalog, enter the mapping in Robots before retiring the text file.
+6. Confirm recovery on a second machine before retiring the old app. Revoke obsolete OAuth access and remove old client secrets and saved keychain entries through the relevant administrator and OS tools. Flash Freeze no longer reads them. The new app does not import old resumable upload sessions. Reimport any unsent staged WPILOGs through the normal picker.
 
 ## 4. The updater signing key
 
@@ -125,26 +90,6 @@ $ pnpm tauri signer generate -w ~/.tauri/flash-freeze.key
 Then paste the contents of `~/.tauri/flash-freeze.key.pub` into `plugins.updater.pubkey`
 in `src-tauri/tauri.conf.json`, commit, and update both secrets. Copies
 installed with the old key need one manual reinstall.
-
-## 5. Brand assets
-
-The YETI logo files were not in the repo when Flash Freeze was built, so the
-app shows a plain text placeholder ("YETI 3506") and the app icon is the Flash
-Freeze ice facet. To use the real logo:
-
-1. Export from the Figma branding guidelines into `assets/brand/`, as SVG,
-   without redrawing anything:
-   - `yeti-wordmark-white.svg` (the YETI 3506 wordmark, white version)
-   - `yeti-wordmark.svg` (standard version with YETI Blue `#54b6e5`)
-   - `yeti-mascot-white.svg` and `yeti-mascot.svg`
-   - `app-icon.png`: 1024 by 1024, the white mascot on Dark Prussian Blue `#164664`
-2. In `src/components/Brand.tsx`, replace the text inside `YetiLogoSlot` with
-   an `<img>` of `yeti-wordmark-white.svg`, keeping the clear space (padding
-   equal to the height of the Y) that the placeholder already reserves.
-3. Make the app icons from the PNG:
-   ```
-   $ pnpm tauri icon assets/brand/app-icon.png -o src-tauri/icons
-   ```
 
 ## 6. Continuous integration
 
@@ -194,8 +139,7 @@ What people download:
 - **Apple Silicon Mac** (M1 and newer): `Flash Freeze_<version>_aarch64.dmg`
 - **Intel Mac:** `Flash Freeze_<version>_x64.dmg`
 
-Mac builds are ad-hoc signed, not notarized (no Apple Developer account, see
-SPEC.md section 15). The first time on each Mac: right-click the app, choose
+Mac builds are ad-hoc signed, not notarized. The first time on each Mac: right-click the app, choose
 **Open**, then **Open** again. After that it opens normally.
 
 The first tagged release is also the first real test of `scripts/latest-json.mjs`,
@@ -203,36 +147,7 @@ which picks each platform's signed file by name. If it can't find exactly one
 signed file per platform, it stops with the list of asset names, so the
 release stays a draft and nothing half-done reaches the updater.
 
-### Intel Mac builds after August 2027
 
-GitHub says `macos-15-intel` is its last Intel macOS runner, deprecated from
-August 2027. When it goes away, change the Intel jobs in `flash-freeze-ci.yml` and
-`flash-freeze-release.yml` to `runs-on: macos-latest` with the argument
-`--target x86_64-apple-darwin` (and `rustup target add x86_64-apple-darwin`).
-That is Tauri's documented cross-compile route. The smoke test can't run an
-Intel build on an Apple Silicon runner, so test Intel builds on a real Intel
-Mac from then on.
+## Runtime flags
 
-## 8. Environment variables
-
-| Variable | What it does |
-|---|---|
-| `FLASHFREEZE_DEMO=1` | Start in demo mode (fake Drive, fake roboRIO and Systemcore). `pnpm demo` sets it. |
-| `FLASHFREEZE_SMOKE=<file.json>` | Run the headless smoke test and write results there (CI). |
-| `FLASHFREEZE_SMOKE_HOLD_SECS` | Keep the smoke test window open this long for a screenshot. |
-| `FLASHFREEZE_SMOKE_REQUIRE_SIGNIN=1` | Fail the smoke test if no Google client is built in. |
-| `FLASHFREEZE_GOOGLE_CLIENT_ID` / `_SECRET` | Build time: bake in the Google client (CI secrets). |
-| `RUST_LOG` | Log detail, for example `RUST_LOG=flashfreeze_lib=debug`. |
-
-## 9. Where things are on each computer
-
-| | Windows | Mac |
-|---|---|---|
-| Settings | `%APPDATA%\org.yeti3506.flashfreeze\config.json` | `~/Library/Application Support/org.yeti3506.flashfreeze/config.json` |
-| Catalog, staging, downloads | `%APPDATA%\org.yeti3506.flashfreeze\libraries\<folder id>\` | `~/Library/Application Support/org.yeti3506.flashfreeze/libraries/<folder id>/` |
-| App logs and crash reports | `%LOCALAPPDATA%\org.yeti3506.flashfreeze\logs\` | `~/Library/Logs/org.yeti3506.flashfreeze/` |
-| Google sign-in | Windows Credential Manager, `flash-freeze` | Keychain, `flash-freeze` |
-
-The catalog is a cache. Deleting its folder is safe: the next sync rebuilds it
-from Drive. Don't delete it while uploads are queued, though: the upload
-journal lives in the same file.
+`FLASHFREEZE_DEMO=1` starts the fake robot demo. Each session keeps its own folder under local app data in demo/. Check for imported files before removing old demo folders. `FLASHFREEZE_SMOKE=/absolute/path/result.json` runs the native smoke test and exits. `FLASHFREEZE_SMOKE_HOLD_SECS` optionally keeps the smoke window open for a screenshot. No storage secrets are needed.

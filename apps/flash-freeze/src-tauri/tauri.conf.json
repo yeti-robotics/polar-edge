@@ -31,7 +31,7 @@
     "active": true,
     "targets": "all",
     "category": "Utility",
-    "shortDescription": "Robot logs, frozen in Drive",
+    "shortDescription": "Robot logs in a shared workspace",
     "copyright": "YETI Robotics, FRC Team 3506",
     "icon": [
       "icons/32x32.png",

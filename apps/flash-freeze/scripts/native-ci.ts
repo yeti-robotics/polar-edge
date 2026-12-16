@@ -28,7 +28,6 @@ function buildBundle() {
       // The disk-image bundler reads CI separately from Tauri's --ci option.
       CI: "true",
       CARGO_TARGET_DIR: fileURLToPath(new URL("target/unsigned/", crate)),
-      FLASHFREEZE_SKIP_GOOGLE_OAUTH: "1",
     },
     stdio: "inherit",
   });
@@ -50,7 +49,6 @@ function runTurbo(ci: boolean, plan: boolean) {
 
   if (ci) {
     Object.assign(env, {
-      FLASHFREEZE_SKIP_GOOGLE_OAUTH: "1",
       FLASHFREEZE_RUST_CHECK_TOOLCHAIN: JSON.stringify({
         ...toolchain,
         image: process.env.ImageOS,

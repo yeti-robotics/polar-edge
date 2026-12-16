@@ -8,7 +8,7 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use md5::{Digest, Md5};
+use sha2::{Digest, Sha256};
 use tokio::io::AsyncWriteExt;
 
 use super::{login_refused_message, LogSource, Profile, RobotFile};
@@ -209,7 +209,7 @@ impl LogSource for FakeConn {
             (f.bytes.clone(), s.read_bps)
         };
         let mut out = tokio::fs::File::create(dest).await?;
-        let mut h = Md5::new();
+        let mut h = Sha256::new();
         let mut done = 0u64;
         for piece in bytes.chunks(256 * 1024) {
             if bps > 0 {
@@ -222,13 +222,6 @@ impl LogSource for FakeConn {
         }
         out.sync_all().await?;
         Ok(format!("{:x}", h.finalize()))
-    }
-
-    async fn remove(&self, path: &str) -> Result<()> {
-        let mut s = self.robot.lock();
-        s.files.remove(path).ok_or_else(|| Error::NotFound(path.into()))?;
-        s.removed.push(path.into());
-        Ok(())
     }
 }
 

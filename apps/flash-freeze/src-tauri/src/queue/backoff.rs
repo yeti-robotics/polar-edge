@@ -1,5 +1,4 @@
-//! Retry delays: exponential with jitter, capped, following Google's advice
-//! for Drive (`min(2^n + random ms, maximum_backoff)`).
+//! Bounded exponential backoff with jitter.
 
 use std::time::Duration;
 

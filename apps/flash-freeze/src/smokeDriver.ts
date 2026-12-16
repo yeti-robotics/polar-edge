@@ -61,7 +61,7 @@ export async function runSmokeUi(setView: (v: View) => void): Promise<void> {
   try {
     await step("shell shows the rail and status bar", async () => {
       await waitFor("the rail", () => document.querySelector(".rail"));
-      await waitFor("the status bar", () => text(document.querySelector(".status")).includes("Demo Drive"));
+      await waitFor("the status bar", () => text(document.querySelector(".status")).includes("Demo workspace"));
     });
     await step("logs table lists the catalog", async () => {
       setView("logs");
@@ -79,10 +79,10 @@ export async function runSmokeUi(setView: (v: View) => void): Promise<void> {
       key("ArrowDown");
       await waitFor("the drawer", () => text(document.querySelector(".drawer__title")) === firstName);
     });
-    await step("tags save to Drive", async () => {
+    await step("tags save to workspace", async () => {
       const tagField = await waitFor("the tag field", () => document.querySelector<HTMLInputElement>(".tags-input__field"));
       type(tagField, "smoke-test");
-      (await waitFor("Save", () => button("Save to Drive"))).click();
+      (await waitFor("Save", () => button("Save changes"))).click();
       const end = Date.now() + 10000;
       let found = 0;
       while (!found && Date.now() < end) {
@@ -162,7 +162,7 @@ export async function runSmokeUi(setView: (v: View) => void): Promise<void> {
       choose("Event", "NCWAK");
       const mine = (await api.queryLogs({ event: "NCWAK", limit: 5000 })).rows;
       await waitFor("the NCWAK logs", () => listed() === mine.length);
-      const editable = mine.filter((r) => r.canEdit).length;
+      const editable = mine.length;
       if (!editable) throw new Error("the demo has no NCWAK log this user can edit");
 
       const all_ = await waitFor("the select-all box", () => document.querySelector<HTMLInputElement>(".grid__head .c-check input"));
@@ -209,7 +209,7 @@ export async function runSmokeUi(setView: (v: View) => void): Promise<void> {
       setView("settings");
       await waitFor("the settings form", () => text(document.querySelector(".page-head__title")) === "Settings" && !!document.querySelector(".settings__section"));
     });
-    await step("robot names save to Drive and show in the logs list", async () => {
+    await step("robot names save to workspace and show in the logs list", async () => {
       await waitFor("the robot list", () => all(".robots__row").length >= 3);
       const unnamed = all(".robots__row").find((r) => r.querySelector<HTMLInputElement>("input.mono")?.value === "03260B11");
       if (!unnamed) throw new Error("the demo's third robot (03260B11) should be listed, unnamed");
@@ -221,11 +221,11 @@ export async function runSmokeUi(setView: (v: View) => void): Promise<void> {
         await sleep(200);
         named = (await api.robotMap(true)).robots.some((r) => r.serial === "03260B11" && r.name === "Smoke bot");
       }
-      if (!named) throw new Error("the robot name never reached Drive");
+      if (!named) throw new Error("the robot name never reached workspace");
       setView("logs");
       await waitFor("robot names in the list", () => all(".grid__row .c-robot").some((c) => /Hopper|Practice bot|Smoke bot/.test(text(c))));
     });
-    await step("scanning existing logs reads the ones that were already in Drive", async () => {
+    await step("scanning existing logs reads the ones that were already in workspace", async () => {
       const before = await api.scanStatus();
       if (!before.unread.readable) throw new Error("the demo should have logs left to read");
       setView("settings");

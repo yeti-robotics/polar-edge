@@ -76,8 +76,6 @@ export function SettingsView({ status, toasts, updater }: { status: Status; toas
 
   if (!cfg) return <div className="page" />;
   const dirty = JSON.stringify(cfg) !== saved;
-  // Switching folders while uploads are waiting would leave them behind, so hold off.
-  const queueBusy = status.queue.waiting + status.queue.active > 0;
   const set = (patch: Partial<AppConfig>) => setCfg({ ...cfg, ...patch });
 
   const save = async () => {
@@ -117,33 +115,19 @@ export function SettingsView({ status, toasts, updater }: { status: Status; toas
       />
       <div className="page__body settings">
         <section className="card settings__section">
-          <h2 className="section-title">Drive</h2>
-          <p>
-            Logs folder: <strong>{status.folderName ?? "None"}</strong>
-            {status.sharedDrive ? <span className="faint"> in a shared drive</span> : null}
-          </p>
-          <p className="faint">Signed in as {status.accountName ?? status.account ?? "nobody"}. Access to logs is membership in the shared drive.</p>
-          {queueBusy && !status.demo && <p className="faint">Finish or clear the upload queue before changing the logs folder.</p>}
-          {changingFolder && (
-            <PickFolder
-              toasts={toasts}
-              lede={false}
-              onChosen={() => {
-                setChangingFolder(false);
-                toasts.done("Logs folder changed.");
-              }}
-            />
-          )}
-          <div className="btn-row">
-            {!status.demo && status.account && (
-              <button className="btn" disabled={queueBusy && !changingFolder} onClick={() => setChangingFolder(!changingFolder)}>
-                <FolderOpen size={16} aria-hidden="true" /> {changingFolder ? "Cancel" : "Change folder"}
-              </button>
-            )}
-            <button className="btn" onClick={() => api.signOut().catch((e) => toasts.error(errorText(e)))}>
-              <LogOut size={16} aria-hidden="true" /> {status.demo ? "Leave the demo" : "Sign out"}
-            </button>
-          </div>
+          <h2 className="section-title">Workspace</h2>
+          <p className="mono selectable">{status.folderName}</p>
+          <p>Copies are verified in this folder. Check your provider for cloud sync. Robot logs are never deleted.</p>
+          {status.sync.lastError && <p className="notice">{status.sync.lastError}</p>}
+          <label className="field"><span className="field__label">Recheck workspace every (seconds)</span>
+            <input className="input num" type="number" min={2} max={3600} value={cfg.reconcileSeconds} onChange={e=>set({reconcileSeconds:Number(e.target.value)})}/>
+          </label>
+          {status.demo ? <button className="btn" onClick={()=>api.leaveDemo().catch(e=>toasts.error(errorText(e)))}><LogOut size={16}/> Leave the demo</button> :
+            <>
+              <p>Editing as {status.displayName}. Pending work stays with its workspace and resumes when you return.</p>
+              <button className="btn" disabled={dirty} onClick={()=>setChangingFolder(!changingFolder)}><FolderOpen size={16}/> {changingFolder ? "Cancel" : "Change workspace or name"}</button>
+              {changingFolder && <PickFolder initial={status.displayName} toasts={toasts}/>}
+            </>}
         </section>
 
         <section className="card settings__section">
@@ -184,13 +168,6 @@ export function SettingsView({ status, toasts, updater }: { status: Status; toas
               <span className="field__hint block">Leftovers the robot never named (FRC_TBD_ and WPILIB_TBD_).</span>
             </span>
           </label>
-          <label className="check">
-            <input type="checkbox" checked={cfg.freeRobotSpace} onChange={(e) => set({ freeRobotSpace: e.target.checked })} />
-            <span>
-              Free up robot space after upload
-              <span className="field__hint block">Deletes a log on the robot only after Drive's checksum matches the copy, and only if the file hasn't changed since. Off by default.</span>
-            </span>
-          </label>
           {dsFolders.length > 0 && (
             <label className="check">
               <input type="checkbox" checked={cfg.watchDriverStation} onChange={(e) => set({ watchDriverStation: e.target.checked })} />
@@ -203,16 +180,16 @@ export function SettingsView({ status, toasts, updater }: { status: Status; toas
         </section>
 
         <section className="card settings__section">
-          <h2 className="section-title">Uploads</h2>
+          <h2 className="section-title">Workspace transfers</h2>
           <div className="settings__row">
             <label className="field">
-              <span className="field__label">Uploads at once</span>
+              <span className="field__label">Copies at once</span>
               <input className="input num" type="number" min={1} max={8} value={cfg.parallelUploads} onChange={(e) => set({ parallelUploads: Number(e.target.value) || 1 })} />
             </label>
             <label className="field">
               <span className="field__label">Bandwidth limit, KB/s</span>
               <input className="input num" type="number" min={0} step={50} value={cfg.bandwidthLimitKbps} onChange={(e) => set({ bandwidthLimitKbps: Math.max(0, Number(e.target.value) || 0) })} />
-              <span className="field__hint">0 means no limit. Turn it down on crowded venue wifi.</span>
+              <span className="field__hint">0 means no limit. This controls local copies only.</span>
             </label>
           </div>
         </section>
@@ -222,7 +199,7 @@ export function SettingsView({ status, toasts, updater }: { status: Status; toas
           {(
             [
               ["advantagescopePath", "AdvantageScope", false, "Found automatically, or opened with your default app for .wpilog files."],
-              ["stagingDir", "Staging folder", true, "Where pulled logs wait for upload. Applies the next time the logs folder opens."],
+              ["stagingDir", "Staging folder", true, "Where pulled logs are retained locally. Applies the next time the logs folder opens."],
               ["cacheDir", "Download cache", true, "Where opened logs are kept. Applies the next time the logs folder opens."],
             ] as const
           ).map(([key, label, dir, hint]) => {

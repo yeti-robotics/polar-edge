@@ -12,7 +12,6 @@ import { bytes, controllerLabel, plural } from "../format";
 const stateLabel: Record<RobotLog["status"], string> = {
   new: "New",
   pulled: "Already pulled",
-  in_drive: "In Drive",
   writing: "Still being written",
   temp: "Temporary file",
 };
@@ -134,7 +133,7 @@ export function RobotView({ status, toasts }: { status: RobotStatus; toasts: Toa
                 {ctl} found
                 <span className="poster__accent">{status.newCount ? plural(status.newCount, "new log") : "Nothing new"}</span>
               </h2>
-              <p>{status.newCount ? "Pull them? Each one copies here, then uploads while the next one copies." : "Every log on the robot is already pulled or in Drive."}</p>
+              <p>{status.newCount ? "Pull them? Each one copies here, then transfers while the next one copies." : "Every log on the robot is already pulled or in the workspace."}</p>
             </div>
             <div className="connect__actions">
               <Primary disabled={status.pulling || pickCount === 0} onClick={pull} icon={<Download size={18} strokeWidth={2.25} />}>

@@ -106,8 +106,6 @@ export function LogsView({ toasts, onView }: { toasts: ToastApi; onView: (v: "ro
   }, []);
   useEffect(loadFacets, [loadFacets]);
 
-  // Which robot a serial number is. Kept in Drive, so this is a short-lived cache
-  // on the Rust side; asking again after a sync is cheap.
   const [robots, setRobots] = useState<RobotEntry[]>([]);
   const loadRobots = useCallback(() => {
     api.robotMap().then((m) => setRobots(m.robots)).catch(() => {});
@@ -119,7 +117,7 @@ export function LogsView({ toasts, onView }: { toasts: ToastApi; onView: (v: "ro
   }, [loadRobots]);
   const robotNames = useMemo(() => new Map(robots.map((r) => [r.serial, r.name])), [robots]);
 
-  // Teammates' uploads and edits arrive through the change feed.
+  // Requery the local projection after workspace updates.
   useEffect(() => {
     const un = on("catalog-changed", () => {
       void load(effective, true);
@@ -339,7 +337,7 @@ export function LogsView({ toasts, onView }: { toasts: ToastApi; onView: (v: "ro
     try {
       const r = await api.importPaths(paths, "folder");
       toasts.done(
-        (r.queued ? `${plural(r.queued, "log")} queued for Drive.${r.duplicates ? ` ${r.duplicates} already there.` : ""}` : r.duplicates ? "Those logs are already in Drive." : "No .wpilog files in that folder.") +
+        (r.queued ? `${plural(r.queued, "log")} queued for the workspace.${r.duplicates ? ` ${r.duplicates} already there.` : ""}` : r.duplicates ? "Those logs are already queued or verified." : "No .wpilog files in that folder.") +
           (r.skipped.length ? ` ${r.skipped.length} skipped: ${r.skipped[0]}.` : ""),
       );
     } catch (e) {
@@ -375,8 +373,8 @@ export function LogsView({ toasts, onView }: { toasts: ToastApi; onView: (v: "ro
             </button>
             <button
               className="btn btn--icon"
-              aria-label="Sync now"
-              title="Sync now"
+              aria-label="Refresh workspace"
+              title="Refresh workspace"
               onClick={() => api.syncNow().catch((e) => toasts.error(errorText(e)))}
             >
               <RefreshCw size={16} aria-hidden="true" />
@@ -573,7 +571,7 @@ export function LogsView({ toasts, onView }: { toasts: ToastApi; onView: (v: "ro
                 <h2 className="poster">
                   No logs <span className="poster__accent">yet</span>
                 </h2>
-                <p>Plug into the robot and pull, drop .wpilog files on this window, or import a folder. Teammates' uploads show up here on their own.</p>
+                <p>Plug into the robot and pull, drop .wpilog files on this window, or import a folder. Teammates' logs show up here on their own.</p>
                 <div className="btn-row">
                   <Primary onClick={() => onView("robot")}>Go to Robot</Primary>
                   <button className="btn" onClick={importFolder}>
@@ -675,16 +673,6 @@ export function LogsView({ toasts, onView }: { toasts: ToastApi; onView: (v: "ro
           onOpen={() => void openSelected(selRow)}
           onReveal={() => void fetchLog(selRow, "reveal")}
           onSaved={(row) => setRows((rs) => rs.map((r) => (r.id === row.id ? row : r)))}
-          onTrashed={() => {
-            setChecked((c) => {
-              if (!c.has(selRow.id)) return c;
-              const n = new Set(c);
-              n.delete(selRow.id);
-              return n;
-            });
-            setSelected(null);
-            void load(effective, true);
-          }}
         />
       )}
       </div>
@@ -696,10 +684,8 @@ export function LogsView({ toasts, onView }: { toasts: ToastApi; onView: (v: "ro
 function tagSummary(s: TagSummary, tags: string[]): string {
   const label = tags.map((t) => `"${t}"`).join(", ");
   const parts: string[] = [];
-  if (s.updated) parts.push(`Tagged ${plural(s.updated, "log")} ${label}. Teammates see it on their next sync.`);
-  else if (!s.failed && !s.notAllowed) parts.push(`Every one of those logs already had ${label}.`);
+  if (s.updated) parts.push(`Tagged ${plural(s.updated, "log")} ${label}. Saved locally.`);
   if (s.updated && s.unchanged) parts.push(`${s.unchanged} already had it.`);
-  if (s.notAllowed) parts.push(`${plural(s.notAllowed, "log")} skipped: Drive doesn't let you edit ${s.notAllowed === 1 ? "it" : "them"}.`);
   if (s.failed) parts.push(`${s.failed} failed${s.firstError ? `: ${s.firstError}` : ""}.`);
   return parts.join(" ");
 }

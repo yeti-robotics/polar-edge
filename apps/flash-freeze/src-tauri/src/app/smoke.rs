@@ -3,10 +3,7 @@
 //! `FLASHFREEZE_SMOKE=<result.json>` runs the real app (window, webview, IPC,
 //! SQLite, file system) in demo mode, checks the main features, waits for the
 //! UI driver (`src/smokeDriver.ts`) to click through every screen, writes the
-//! result, and exits: 0 if everything worked, 1 otherwise. Nothing touches
-//! Google Drive or a robot. `FLASHFREEZE_SMOKE_HOLD_SECS` keeps the window up
-//! for a screenshot; `FLASHFREEZE_SMOKE_REQUIRE_SIGNIN` fails a build that has
-//! no Google client compiled in.
+//! result, and exits: 0 if everything worked, 1 otherwise. Uses fake robots.
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -17,7 +14,6 @@ use tauri::{AppHandle, Manager};
 use tokio::sync::Notify;
 
 use super::AppState;
-use crate::drive::Backend;
 use crate::logmeta::{Controller, Source};
 use crate::queue::JobState;
 use crate::robot::pull::{self, PullOptions};
@@ -51,8 +47,6 @@ struct SmokeResult {
     os: &'static str,
     arch: &'static str,
     version: &'static str,
-    /// Only whether a client id of the right shape is compiled in; never the id.
-    sign_in_built_in: bool,
     catalog_logs: u64,
     filter_ms: f64,
     features: Vec<String>,
@@ -117,9 +111,6 @@ async fn run(app: &AppHandle, r: &mut SmokeResult) -> Result<(), String> {
     let state = app.state::<AppState>();
     state.open_demo().await.map_err(|e| format!("open demo: {e}"))?;
     let lib = state.library().await.map_err(|e| e.to_string())?;
-    if let Backend::Fake(d) = &lib.drive {
-        d.set_upload_speed(0); // full speed for the checks
-    }
     r.catalog_logs = lib.index.log_count().map_err(|e| e.to_string())?;
     if r.catalog_logs == 0 {
         return Err("the demo catalog is empty".into());
@@ -160,7 +151,7 @@ async fn run(app: &AppHandle, r: &mut SmokeResult) -> Result<(), String> {
     // The same file by a second route is stored once.
     let any = lib.index.query(&Default::default()).map_err(|e| e.to_string())?.rows.into_iter().next().ok_or("no logs")?;
     let local = lib.ensure_local(&any.id).await.map_err(|e| format!("download: {e}"))?;
-    r.features.push("download: staged and md5-verified".into());
+    r.features.push("download: staged and SHA-256-verified".into());
     let report = crate::sources::import(&lib, &state.queue, &[local], Source::Manual, true).map_err(|e| e.to_string())?;
     if report.duplicates != 1 || report.queued != 0 {
         return Err(format!("duplicate check failed: {report:?}"));
@@ -168,7 +159,7 @@ async fn run(app: &AppHandle, r: &mut SmokeResult) -> Result<(), String> {
     r.features.push("duplicates: a second arrival is stored once".into());
 
     wait_for_ui(app, r).await?;
-    check_sign_in(r)
+    Ok(())
 }
 
 async fn wait_for_uploads(state: &AppState, lib: &crate::queue::runner::AppLibrary) -> Result<(), String> {
@@ -208,14 +199,6 @@ async fn wait_for_ui(app: &AppHandle, r: &mut SmokeResult) -> Result<(), String>
     r.ui_steps_passed = r.ui_steps.iter().filter(|s| s.ok).count();
     if let Some(bad) = r.ui_steps.iter().find(|s| !s.ok) {
         return Err(format!("UI step \"{}\" failed: {}", bad.name, bad.detail.clone().unwrap_or_default()));
-    }
-    Ok(())
-}
-
-fn check_sign_in(r: &mut SmokeResult) -> Result<(), String> {
-    r.sign_in_built_in = crate::drive::auth::OAuthClient::built_in().is_some_and(|c| c.client_id.ends_with(".apps.googleusercontent.com"));
-    if std::env::var_os("FLASHFREEZE_SMOKE_REQUIRE_SIGNIN").is_some() && !r.sign_in_built_in {
-        return Err("this build has no Google sign-in built in (check the FLASHFREEZE_GOOGLE_CLIENT_ID/SECRET repo secrets)".into());
     }
     Ok(())
 }
