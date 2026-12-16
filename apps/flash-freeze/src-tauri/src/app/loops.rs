@@ -1,4 +1,4 @@
-//! Background loops: the change-feed poller, the upload queue, the robot
+//! Background loops: the workspace watcher, the upload queue, the robot
 //! watcher, and the Driver Station folder watcher. None of them block the UI;
 //! they tell it what changed through events.
 
@@ -7,13 +7,10 @@ use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager};
 
 use super::AppState;
-use crate::error::Error;
 use crate::queue::runner;
 use crate::robot::pull::{PullOptions, Status};
 use crate::robot::{effective_profile, LogSource, RobotEnv};
 
-/// How often the catalog asks Drive what changed.
-pub const POLL: Duration = Duration::from_secs(10);
 /// How often the robot watcher looks for the robot.
 const ROBOT_PROBE: Duration = Duration::from_secs(4);
 /// How often a connected robot is re-listed.
@@ -27,57 +24,45 @@ pub fn spawn_all(app: AppHandle) {
     spawn_ds_watch(app);
 }
 
-/// The longest the catalog poller waits between tries while Drive is unreachable.
-const POLL_OFFLINE_MAX: Duration = Duration::from_secs(120);
-
-/// How long to wait before the next catalog poll. A network failure doubles the
-/// wait (up to `POLL_OFFLINE_MAX`) so a PC with no internet, like one on the
-/// robot's network in the pits, isn't retrying Drive every few seconds; anything
-/// else goes back to the normal rhythm.
-fn next_poll_wait(current: Duration, network_down: bool) -> Duration {
-    if network_down {
-        (current * 2).min(POLL_OFFLINE_MAX)
-    } else {
-        POLL
-    }
-}
-
-/// A quick check that Google can be reached at all, so an offline poll costs one
-/// short connect instead of Drive's full retry sequence.
-async fn drive_reachable() -> bool {
-    let connect = tokio::net::TcpStream::connect(("www.googleapis.com", 443));
-    matches!(tokio::time::timeout(Duration::from_secs(3), connect).await, Ok(Ok(_)))
+fn watch_records(root: &std::path::Path, signal: std::sync::Arc<tokio::sync::Notify>) -> notify::Result<notify::RecommendedWatcher> {
+    use notify::{RecursiveMode, Watcher};
+    let mut watcher = notify::recommended_watcher(move |result: notify::Result<notify::Event>| {
+        if result.is_ok_and(|e| !e.kind.is_access() && e.paths.iter().any(|p| p.extension().is_some_and(|ext| ext == "json"))) {
+            signal.notify_one();
+        }
+    })?;
+    watcher.watch(&root.join(".flash-freeze/records"), RecursiveMode::NonRecursive)?;
+    Ok(watcher)
 }
 
 fn spawn_catalog_poller(app: AppHandle) {
     tauri::async_runtime::spawn(async move {
-        let mut wait = POLL;
-        let mut offline = false;
+        let state = app.state::<AppState>();
         loop {
-            let state = app.state::<AppState>();
-            if state.library.read().await.is_some() {
-                if offline && !drive_reachable().await {
-                    wait = next_poll_wait(wait, true);
-                } else {
-                    match state.refresh_catalog(&app).await {
-                        Ok(_) => {
-                            offline = false;
-                            wait = POLL;
-                        }
-                        Err(Error::SignInExpired) => {
-                            state.expire_sign_in(&app).await;
-                            offline = false;
-                            wait = POLL;
-                        }
-                        Err(e) => {
-                            offline = matches!(e, Error::Network(_));
-                            wait = next_poll_wait(wait, offline);
-                            tracing::warn!(%e, retry_in_secs = wait.as_secs(), "catalog refresh failed");
-                        }
-                    }
+            let current = state.library.read().await.clone();
+            let Some(lib) = current else {
+                state.workspace_wake.notified().await;
+                continue;
+            };
+            let signal = std::sync::Arc::new(tokio::sync::Notify::new());
+            let mut watcher = None;
+            loop {
+                // Some network mounts have no watcher support. Periodic scans
+                // work independently and reattach after a disconnect.
+                if watcher.is_none() {
+                    watcher = watch_records(&lib.root, signal.clone()).ok();
+                }
+                if state.refresh_catalog(&app).await.is_err() {
+                    watcher = None;
+                }
+                let seconds = state.config.read().await.reconcile_seconds.clamp(2, 3600);
+                tokio::select! {
+                    _=state.workspace_wake.notified()=>break,
+                    _=lib.wake.notified()=>{},
+                    _=signal.notified()=>tokio::time::sleep(Duration::from_millis(350)).await,
+                    _=tokio::time::sleep(Duration::from_secs(seconds))=>{}
                 }
             }
-            tokio::time::sleep(wait).await;
         }
     });
 }
@@ -86,8 +71,8 @@ fn spawn_queue(app: AppHandle) {
     tauri::async_runtime::spawn(async move {
         let state = app.state::<AppState>();
         loop {
-            if let Some(lib) = state.library.read().await.clone() {
-                if let Err(e) = runner::tick(&state.queue, &lib) {
+            if let Some(lib) = state.library.read().await.as_ref() {
+                if let Err(e) = runner::tick(&state.queue, lib) {
                     tracing::warn!(%e, "queue tick failed");
                 }
             }
@@ -109,15 +94,6 @@ pub async fn scan_now(app: &AppHandle) -> crate::error::Result<usize> {
     let _g = state.robot_lock.lock().await;
     let conn = env.connect(&profile).await?;
     let settle = if matches!(env, RobotEnv::Fake(_)) { Duration::ZERO } else { Duration::from_secs(2) };
-    // Uploads verify after the pull that queued them, so cleanup has to happen on
-    // later looks at the robot too, not only at the end of the pull.
-    if cfg.free_robot_space {
-        match crate::robot::pull::free_space(&conn, &lib).await {
-            Ok(0) => {}
-            Ok(n) => tracing::info!(freed = n, "freed robot space after uploads verified"),
-            Err(e) => tracing::warn!(%e, "could not free robot space"),
-        }
-    }
     let logs = crate::robot::pull::scan(&conn, &lib, &PullOptions { skip_temp: cfg.skip_temp, settle }).await?;
     let new = logs.iter().filter(|l| l.status == Status::New).count();
     let total = logs.len();
@@ -228,16 +204,13 @@ fn spawn_ds_watch(app: AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn the_poll_backs_off_while_offline_and_recovers_at_once() {
-        let mut wait = POLL;
-        let mut seen = Vec::new();
-        for _ in 0..6 {
-            wait = next_poll_wait(wait, true);
-            seen.push(wait.as_secs());
-        }
-        assert_eq!(seen, [20, 40, 80, 120, 120, 120], "doubles, then holds at the cap");
-        assert_eq!(next_poll_wait(wait, false), POLL, "back to normal once Drive answers");
+    #[tokio::test]
+    async fn native_watcher_notices_a_published_record() {
+        let tmp = tempfile::tempdir().unwrap();
+        let lib = crate::sync::tests::library(tmp.path(), "pc");
+        let signal = std::sync::Arc::new(tokio::sync::Notify::new());
+        let _watcher = watch_records(&lib.root, signal.clone()).unwrap();
+        lib.import_robots(&crate::robotmap::RobotMap::parse("ABC = Ice")).unwrap();
+        tokio::time::timeout(Duration::from_secs(8), signal.notified()).await.unwrap();
     }
 }

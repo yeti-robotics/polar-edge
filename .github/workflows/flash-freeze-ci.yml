@@ -148,7 +148,6 @@ jobs:
           $shot = Join-Path $env:RUNNER_TEMP "flash-freeze.png"
           $env:FLASHFREEZE_SMOKE = $result
           $env:FLASHFREEZE_SMOKE_HOLD_SECS = "8"
-          if ($env:HAS_GOOGLE_SECRETS -eq "true") { $env:FLASHFREEZE_SMOKE_REQUIRE_SIGNIN = "1" }
           $app = Start-Process $exe.FullName -PassThru
           $null = $app.Handle
           Start-Sleep -Seconds 10

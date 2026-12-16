@@ -2,18 +2,15 @@
 //! calls it whenever the queue wakes (new job, job finished, setting changed)
 //! and once a second for backoff timers.
 
-use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use super::{backoff, now_ms, remove_staged, Job, JobState, Queue, QueueEvent};
-use crate::drive::{Backend, DriveApi, NewFile, RemoteFile, UploadCtl, UploadStatus};
+use super::{backoff, now_ms, Job, JobState, Queue, QueueEvent};
 use crate::error::{Error, Result};
-use crate::logmeta::props;
 use crate::sync::Library;
 
-pub type AppLibrary = Library<Backend>;
+pub type AppLibrary = Library;
 
 const PROGRESS_EVERY: Duration = Duration::from_millis(200);
 
@@ -22,8 +19,7 @@ enum Outcome {
     Stopped(u64),
 }
 
-/// After a crash or restart, jobs caught mid-upload go back to the queue. Their
-/// upload sessions are kept, so they continue from where Drive stopped.
+/// After a crash or restart, jobs caught mid-upload go back to the queue.
 pub fn recover(lib: &AppLibrary) -> Result<usize> {
     let stuck = lib.index.jobs_in(&[JobState::Uploading, JobState::Verifying])?;
     for mut j in stuck.iter().cloned() {
@@ -88,9 +84,6 @@ async fn run_job(queue: Arc<Queue>, lib: Arc<AppLibrary>, id: String, stop: Arc<
                 job.state = JobState::Queued;
                 job.next_attempt_ms = now_ms() + wait.as_millis() as i64;
                 tracing::warn!(file = %job.name, attempt = job.attempts, %e, ?wait, "upload failed; retrying");
-            } else if matches!(e, Error::SignInExpired) {
-                job.state = JobState::Queued;
-                job.next_attempt_ms = now_ms() + 60_000;
             } else {
                 job.state = JobState::Failed;
                 tracing::error!(file = %job.name, %e, "upload failed");
@@ -119,6 +112,7 @@ async fn attempt(queue: &Arc<Queue>, lib: &Arc<AppLibrary>, id: &str, stop: Arc<
     if job.state != JobState::Queued {
         return Ok(Outcome::Finished);
     }
+    job.bytes_sent = 0;
     job.state = JobState::Uploading;
     save(queue, lib, &job)?;
 
@@ -129,152 +123,86 @@ async fn attempt(queue: &Arc<Queue>, lib: &Arc<AppLibrary>, id: &str, stop: Arc<
         return Err(Error::Conflict(format!("the staged copy of {} changed size", job.name)));
     }
 
-    let file = match job.drive_file_id.clone() {
-        Some(fid) => lib.drive.get_file(&fid).await?,
-        None => {
-            if let Some(dup) = find_duplicate(lib, &job).await? {
-                job.state = JobState::Duplicate;
-                job.duplicate_of = Some(dup);
-                job.session = None;
-                job.finished_at = Some(chrono::Utc::now().to_rfc3339());
-                remove_staged(lib, &job.src);
-                save(queue, lib, &job)?;
-                return Ok(Outcome::Finished);
-            }
-            match upload(queue, lib, &mut job, stop.clone()).await? {
-                Ok(f) => f,
-                Err(at) => return Ok(Outcome::Stopped(at)),
-            }
+    use crate::sync::{sha256_file, Manifest};
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let year = job.year();
+    let dir = lib.log_dir(&year, &job.sha256)?;
+    let name = crate::download::safe_name(&job.name);
+    let dest = dir.join(&name);
+    let tmp = tempfile::NamedTempFile::new_in(&dir)?;
+    let mut out = tokio::fs::File::from_std(tmp.reopen()?);
+    let mut src = tokio::fs::File::open(&job.src).await?;
+    let mut buf = vec![0; 65536];
+    let mut sent = 0;
+    let progress = progress_reporter(queue.clone(), job.id.clone(), job.size);
+    loop {
+        if stop.load(std::sync::atomic::Ordering::Relaxed) {
+            return Ok(Outcome::Stopped(sent));
         }
-    };
-
-    // Verify: Drive's checksum must equal ours. A mismatch is never accepted.
-    job.state = JobState::Verifying;
-    job.drive_file_id = Some(file.id.clone());
-    job.session = None;
-    job.bytes_sent = job.size;
-    save(queue, lib, &job)?;
-    if file.md5.as_deref() != Some(job.md5.as_str()) {
-        tracing::error!(file = %job.name, drive = ?file.md5, local = %job.md5, "checksum mismatch after upload; trashing the bad copy");
-        if let Err(e) = lib.drive.trash_file(&file.id).await {
-            tracing::warn!(%e, "could not trash the mismatched upload");
+        let n = src.read(&mut buf).await?;
+        if n == 0 {
+            break;
         }
-        job.drive_file_id = None;
-        save(queue, lib, &job)?;
-        return Err(Error::Checksum(format!("Drive's copy of {} didn't match; uploading again", job.name)));
+        queue.throttle.take(n).await;
+        out.write_all(&buf[..n]).await?;
+        sent += n as u64;
+        progress(sent);
     }
-
-    lib.index.apply_remote(std::slice::from_ref(&file), &[])?;
-    keep_in_cache(lib, &job, &file);
+    out.flush().await?;
+    out.sync_all().await?;
+    drop(out);
+    job.state = JobState::Verifying;
+    job.bytes_sent = sent;
+    save(queue, lib, &job)?;
+    let expected = job.sha256.clone();
+    let verify = dest.clone();
+    tokio::task::spawn_blocking(move || -> Result<()> {
+        if sha256_file(tmp.path())? != expected {
+            return Err(Error::Checksum("Staging or workspace data changed".into()));
+        }
+        if verify.is_symlink() {
+            return Err(Error::Conflict("Refusing a linked log destination".into()));
+        }
+        match tmp.persist_noclobber(&verify) {
+            Ok(_) => {}
+            Err(e) if e.error.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(e) => return Err(e.error.into()),
+        }
+        if sha256_file(&verify)? != expected {
+            return Err(Error::Conflict(format!("Damaged workspace copy at {}. Staging retained.", verify.display())));
+        }
+        Ok(())
+    })
+    .await
+    .map_err(|e| Error::Io(std::io::Error::other(e)))??;
+    read_inside(&mut job).await;
+    job.meta.uploader_name.get_or_insert_with(|| lib.author.clone());
+    let manifest = Manifest {
+        schema: 1,
+        id: job.sha256.clone(),
+        path: format!("{year}/{}/{name}", job.sha256),
+        name: job.name.clone(),
+        size: job.size,
+        created_time: job.created_at.clone(),
+        meta: job.meta.clone(),
+        revisions: Default::default(),
+    };
+    let publisher = lib.clone();
+    tokio::task::spawn_blocking(move || publisher.publish_manifest(manifest)).await.map_err(|e| Error::Io(std::io::Error::other(e)))??;
     if let Some(r) = &job.robot {
         lib.index.mark_pulled_verified(r.controller, &r.remote_path)?;
     }
+    job.log_id = Some(job.sha256.clone());
     job.state = JobState::Done;
     job.error = None;
     job.finished_at = Some(chrono::Utc::now().to_rfc3339());
     save(queue, lib, &job)?;
-    queue.emit(QueueEvent::Verified { job_id: job.id.clone(), drive_file_id: file.id.clone() });
-    tracing::info!(file = %job.name, "stored in Drive and verified");
+    queue.emit(QueueEvent::Verified { job_id: job.id, log_id: job.sha256 });
     Ok(Outcome::Finished)
 }
 
-/// Is this exact file (same md5) already in the logs folder? Checks the
-/// catalog, then asks Drive, since another PC may have uploaded it since the
-/// last poll.
-async fn find_duplicate(lib: &AppLibrary, job: &Job) -> Result<Option<String>> {
-    if let Some(row) = lib.index.log_with_md5(&job.md5)? {
-        return Ok(Some(row.id));
-    }
-    let known = lib.index.known_ids()?;
-    let found = lib.drive.find_by_property(lib.scope.as_deref(), props::MD5, &job.md5).await?;
-    let in_tree = |f: &RemoteFile| f.parent.as_deref().is_some_and(|p| p == lib.root_id || known.contains(p));
-    // Our own crashed attempt is not a duplicate; it is picked up by the job key.
-    match found.into_iter().find(|f| in_tree(f) && f.prop(props::JOB) != Some(job.id.as_str())) {
-        Some(f) => {
-            lib.index.apply_remote(std::slice::from_ref(&f), &[])?;
-            Ok(Some(f.id))
-        }
-        None => Ok(None),
-    }
-}
-
-/// Send the bytes. Returns the created file, or `Err(offset)` if stopped.
-async fn upload(
-    queue: &Arc<Queue>,
-    lib: &AppLibrary,
-    job: &mut Job,
-    stop: Arc<AtomicBool>,
-) -> Result<std::result::Result<RemoteFile, u64>> {
-    let size = job.size;
-    let mut offset = 0;
-    if let Some(s) = job.session.clone() {
-        match lib.drive.query_upload(&s, size).await? {
-            UploadStatus::Done(f) => return Ok(Ok(*f)),
-            UploadStatus::Partial(at) => offset = at,
-            UploadStatus::Expired => job.session = None,
-        }
-    }
-    if job.session.is_none() && job.attempts > 0 {
-        // A previous attempt may have finished on Drive's side with the answer
-        // lost (crash, dropped wifi). Its job key finds it, so no duplicate is made.
-        let mine = lib.drive.find_by_property(lib.scope.as_deref(), props::JOB, &job.id).await?;
-        if let Some(f) = mine.into_iter().next() {
-            return Ok(Ok(f));
-        }
-    }
-    let ctl = UploadCtl {
-        on_progress: Some(progress_reporter(queue.clone(), job.id.clone(), size)),
-        throttle: Some(queue.throttle.clone()),
-        stop,
-    };
-    for _ in 0..3 {
-        let session = match job.session.clone() {
-            Some(s) => s,
-            None => {
-                read_inside(job).await;
-                let parent = lib.year_folder(&job.year()).await?;
-                let mut meta = job.meta.clone();
-                meta.uploader_email = Some(lib.me.email.clone());
-                meta.uploader_name = Some(lib.me.name.clone());
-                job.meta = meta.clone();
-                let new = NewFile {
-                    parent_id: parent,
-                    name: job.name.clone(),
-                    app_properties: meta.to_properties(&job.md5, &job.id),
-                    description: Some(meta.notes.clone()).filter(|n| !n.is_empty()),
-                };
-                let s = lib.drive.begin_upload(&new, size).await?;
-                job.session = Some(s.clone());
-                job.bytes_sent = 0;
-                offset = 0;
-                // Saved before any bytes go out, so a crash resumes this session.
-                save(queue, lib, job)?;
-                s
-            }
-        };
-        match lib.drive.upload_from(&session, &job.src, size, offset, &ctl).await {
-            Ok(UploadStatus::Done(f)) => return Ok(Ok(*f)),
-            Ok(UploadStatus::Partial(at)) if ctl.stopped() => return Ok(Err(at)),
-            Ok(UploadStatus::Partial(at)) => offset = at,
-            Ok(UploadStatus::Expired) => {
-                tracing::warn!(file = %job.name, "upload session expired; starting over");
-                job.session = None;
-            }
-            Err(e) => {
-                // Remember where the server is so the retry continues from there.
-                if let Ok(UploadStatus::Partial(at)) = lib.drive.query_upload(&session, size).await {
-                    job.bytes_sent = at;
-                    let _ = save(queue, lib, job);
-                }
-                return Err(e);
-            }
-        }
-    }
-    Err(Error::Network("the upload kept restarting".into()))
-}
-
 /// Read the Driver Station mode times and the serial number out of the staged log,
-/// so they go to Drive with it. A log that can't be read still uploads without them.
+/// so they go to workspace with it. A log that can't be read still uploads without them.
 async fn read_inside(job: &mut Job) {
     if job.meta.modes.is_some() {
         return;
@@ -316,16 +244,4 @@ fn progress_reporter(queue: Arc<Queue>, job_id: String, size: u64) -> Arc<dyn Fn
         s.last_emit = Some(now);
         queue.emit(QueueEvent::Progress { job_id: job_id.clone(), bytes_sent: bytes, size, bytes_per_sec: s.rate });
     })
-}
-
-/// The staged copy is exactly what is in Drive now, so keep it as the cached
-/// download: Open works at once, with no download.
-fn keep_in_cache(lib: &AppLibrary, job: &Job, file: &RemoteFile) {
-    let dest: PathBuf = crate::download::cache_path(&lib.cache_dir(), &file.id, &file.name);
-    if let Some(dir) = dest.parent() {
-        let _ = std::fs::create_dir_all(dir);
-    }
-    if std::fs::rename(&job.src, &dest).is_err() && std::fs::copy(&job.src, &dest).is_ok() {
-        remove_staged(lib, &job.src);
-    }
 }

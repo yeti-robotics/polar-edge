@@ -5,8 +5,7 @@
 #   2. git tag flash-freeze-v<version> && git push origin flash-freeze-v<version>
 #
 # Repo secrets (see docs/SETUP.md): TAURI_SIGNING_PRIVATE_KEY and
-# TAURI_SIGNING_PRIVATE_KEY_PASSWORD (the updater key; its public half is in
-# tauri.conf.json), plus FLASHFREEZE_GOOGLE_CLIENT_ID and FLASHFREEZE_GOOGLE_CLIENT_SECRET.
+# TAURI_SIGNING_PRIVATE_KEY_PASSWORD (the updater key, public half in tauri.conf.json).
 #
 # Each platform uploads to one draft release. latest.json is written once, by
 # the publish job, after every platform succeeded, so it never points at a
@@ -76,13 +75,6 @@ jobs:
       - name: Rust tests
         run: pnpm test:rust
 
-      - name: Require the Google OAuth client for release
-        shell: bash
-        env:
-          FLASHFREEZE_GOOGLE_CLIENT_ID: ${{ secrets.FLASHFREEZE_GOOGLE_CLIENT_ID }}
-          FLASHFREEZE_GOOGLE_CLIENT_SECRET: ${{ secrets.FLASHFREEZE_GOOGLE_CLIENT_SECRET }}
-        run: test -n "$FLASHFREEZE_GOOGLE_CLIENT_ID" && test -n "$FLASHFREEZE_GOOGLE_CLIENT_SECRET"
-
       - name: Write build config
         shell: bash
         env:
@@ -95,8 +87,6 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-          FLASHFREEZE_GOOGLE_CLIENT_ID: ${{ secrets.FLASHFREEZE_GOOGLE_CLIENT_ID }}
-          FLASHFREEZE_GOOGLE_CLIENT_SECRET: ${{ secrets.FLASHFREEZE_GOOGLE_CLIENT_SECRET }}
         with:
           projectPath: apps/flash-freeze
           tauriScript: pnpm tauri

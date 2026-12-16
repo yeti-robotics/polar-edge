@@ -1,7 +1,7 @@
 [package]
 name = "flash-freeze"
 version = "0.2.1"
-description = "Pull robot logs off the roboRIO or Systemcore and keep them in the team's shared Drive"
+description = "Pull robot logs off the roboRIO or Systemcore and keep them in the team's shared workspace"
 authors = ["YETI Robotics (FRC Team 3506)"]
 edition = "2021"
 rust-version = "1.89"
@@ -24,17 +24,13 @@ tauri-plugin-single-instance = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "fs", "io-util", "net", "sync", "time", "process"] }
-reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "stream"] }
-futures-util = "0.3"
-bytes = "1"
 rusqlite = { version = "0.32", features = ["bundled"] }
 thiserror = "2"
 sha2 = "0.10"
-md-5 = "0.10"
-base64 = "0.22"
+notify = "8"
+tempfile = "3"
 rand = "0.8"
-url = "2"
-keyring = { version = "3", features = ["windows-native", "apple-native"] }
+futures-util = "0.3"
 ulid = "1"
 chrono = { version = "0.4", features = ["serde"] }
 tracing = "0.1"
@@ -51,9 +47,11 @@ russh-sftp = "4"
 tauri-plugin-updater = "2"
 tauri-plugin-process = "2"
 
-[dev-dependencies]
-tempfile = "3"
 
 [profile.release]
 codegen-units = 1
 lto = "thin"
+
+[dev-dependencies]
+# Only the offline legacy importer compares checksums from old SQLite exports.
+md-5 = "0.10"

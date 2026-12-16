@@ -2,11 +2,6 @@
 //! Driver Station watcher, drag and drop) ends in `Queue::enqueue`, so they all
 //! share one duplicate check and one crash-safe journal.
 //!
-//! A job's life: queued, uploading (resumable session saved in the journal),
-//! verifying (Drive's md5 must equal ours, or the upload is thrown away and
-//! retried), then done. Transient failures wait with backoff and try again;
-//! killing the app at any point resumes from the journal on the next start.
-
 pub mod backoff;
 pub mod journal;
 pub mod runner;
@@ -19,10 +14,11 @@ use std::sync::{Arc, Mutex};
 use serde::{Deserialize, Serialize};
 use tokio::sync::Notify;
 
-use crate::drive::{DriveApi, Throttle};
+pub mod throttle;
 use crate::error::{Error, Result};
 use crate::logmeta::{Controller, LogMeta};
 use crate::sync::Library;
+use throttle::Throttle;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -30,9 +26,9 @@ pub enum JobState {
     Queued,
     Uploading,
     Verifying,
-    /// Stored in Drive and verified.
+    /// Stored in the workspace and verified.
     Done,
-    /// Already in Drive (same checksum); nothing uploaded.
+    /// Already in the workspace (same checksum); nothing uploaded.
     Duplicate,
     /// Needs a person: a permanent error, or retry by hand.
     Failed,
@@ -61,7 +57,7 @@ impl JobState {
 }
 
 /// Where a robot log came from, so the pulled ledger can be updated once it is
-/// verified in Drive.
+/// verified in the workspace.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RobotRef {
@@ -77,17 +73,15 @@ pub struct Job {
     /// The staged copy being uploaded (inside the library's staging folder).
     pub src: PathBuf,
     pub size: u64,
-    pub md5: String,
+    pub sha256: String,
     pub meta: LogMeta,
     pub robot: Option<RobotRef>,
     pub state: JobState,
     pub attempts: u32,
     /// Unix ms; the job waits until then before its next try.
     pub next_attempt_ms: i64,
-    /// The resumable upload session, kept so a restart continues it.
-    pub session: Option<String>,
     pub bytes_sent: u64,
-    pub drive_file_id: Option<String>,
+    pub log_id: Option<String>,
     pub duplicate_of: Option<String>,
     pub error: Option<String>,
     pub created_at: String,
@@ -95,21 +89,20 @@ pub struct Job {
 }
 
 impl Job {
-    pub fn new(name: String, src: PathBuf, size: u64, md5: String, meta: LogMeta, robot: Option<RobotRef>) -> Self {
+    pub fn new(name: String, src: PathBuf, size: u64, sha256: String, meta: LogMeta, robot: Option<RobotRef>) -> Self {
         Self {
             id: ulid::Ulid::new().to_string(),
             name,
             src,
             size,
-            md5,
+            sha256,
             meta,
             robot,
             state: JobState::Queued,
             attempts: 0,
             next_attempt_ms: 0,
-            session: None,
             bytes_sent: 0,
-            drive_file_id: None,
+            log_id: None,
             duplicate_of: None,
             error: None,
             created_at: chrono::Utc::now().to_rfc3339(),
@@ -117,7 +110,7 @@ impl Job {
         }
     }
 
-    /// The Drive year folder for this log: from its own timestamp, else today.
+    /// The workspace year folder for this log: from its own timestamp, else today.
     pub fn year(&self) -> String {
         self.meta
             .log_time_utc
@@ -125,7 +118,7 @@ impl Job {
             .and_then(|t| t.get(0..4))
             .filter(|y| y.chars().all(|c| c.is_ascii_digit()))
             .map(String::from)
-            .unwrap_or_else(|| chrono::Utc::now().format("%Y").to_string())
+            .unwrap_or_else(|| self.created_at[..4].into())
     }
 }
 
@@ -139,9 +132,9 @@ pub enum QueueEvent {
     /// Upload progress; sent at most a few times a second per job.
     #[serde(rename_all = "camelCase")]
     Progress { job_id: String, bytes_sent: u64, size: u64, bytes_per_sec: f64 },
-    /// Stored in Drive and the checksum matched. The UI plays the freeze.
+    /// Stored in the workspace and the checksum matched. The UI plays the freeze.
     #[serde(rename_all = "camelCase")]
-    Verified { job_id: String, drive_file_id: String },
+    Verified { job_id: String, log_id: String },
 }
 
 pub type EventSink = Arc<dyn Fn(QueueEvent) + Send + Sync>;
@@ -211,8 +204,7 @@ impl Queue {
         }
     }
 
-    /// Pause everything. Running uploads stop at the next piece and keep their
-    /// place; resuming continues them.
+    /// Pause everything. Transfers restart from durable staging.
     pub fn pause_all(&self) {
         self.paused.store(true, Ordering::Relaxed);
         for f in self.running.lock().unwrap_or_else(|e| e.into_inner()).values() {
@@ -225,37 +217,33 @@ impl Queue {
         self.wake.notify_one();
     }
 
-    /// Add a staged file to the queue. If the same bytes are already in Drive
-    /// (or already waiting to upload), the job is recorded as a duplicate and
-    /// the staged copy is removed. A finished upload doesn't count: if its file
-    /// has since left Drive, the same bytes must be uploadable again.
+    /// Always retain staged bytes, even for cancelled transfers.
     #[allow(clippy::too_many_arguments)]
-    pub fn enqueue<D: DriveApi>(
+    pub fn enqueue(
         &self,
-        lib: &Library<D>,
+        lib: &Library,
         staged: &Path,
         name: &str,
-        md5: &str,
+        sha256: &str,
         size: u64,
         meta: LogMeta,
         robot: Option<RobotRef>,
     ) -> Result<Job> {
-        let mut job = Job::new(name.to_string(), staged.to_path_buf(), size, md5.to_string(), meta, robot);
-        if let Some(existing) = lib.index.log_with_md5(md5)? {
+        std::fs::OpenOptions::new().write(true).open(staged)?.sync_all()?;
+        let mut job = Job::new(name.to_string(), staged.to_path_buf(), size, sha256.to_string(), meta, robot);
+        job.meta.uploader_name = Some(lib.author.clone());
+        if let Some(existing) = lib.verified_copy(sha256)? {
             job.state = JobState::Duplicate;
-            job.duplicate_of = Some(existing.id);
-        } else if let Some(other) =
-            lib.index.jobs()?.into_iter().find(|j| {
-                j.md5 == md5 && matches!(j.state, JobState::Queued | JobState::Uploading | JobState::Verifying | JobState::Paused)
-            })
-        {
+            job.duplicate_of = Some(existing);
+        } else if let Some(other) = lib.index.jobs()?.into_iter().find(|j| {
+            j.sha256 == sha256 && matches!(j.state, JobState::Queued | JobState::Uploading | JobState::Verifying | JobState::Paused)
+        }) {
             job.state = JobState::Duplicate;
-            job.duplicate_of = other.drive_file_id.or(Some(other.id));
+            job.duplicate_of = other.log_id.or(Some(other.id));
         }
         if job.state == JobState::Duplicate {
             job.finished_at = Some(chrono::Utc::now().to_rfc3339());
-            remove_staged(lib, staged);
-            tracing::info!(file = %name, "already in Drive; skipped");
+            tracing::info!(file = %name, "already in the workspace; skipped");
         }
         lib.index.put_job(&job)?;
         self.emit(QueueEvent::Changed { job: Box::new(job.clone()) });
@@ -263,7 +251,7 @@ impl Queue {
         Ok(job)
     }
 
-    fn update<D: DriveApi>(&self, lib: &Library<D>, id: &str, f: impl FnOnce(&mut Job) -> Result<()>) -> Result<Job> {
+    fn update(&self, lib: &Library, id: &str, f: impl FnOnce(&mut Job) -> Result<()>) -> Result<Job> {
         let mut job = lib.index.job(id)?.ok_or_else(|| Error::NotFound("that upload".into()))?;
         f(&mut job)?;
         lib.index.put_job(&job)?;
@@ -272,7 +260,7 @@ impl Queue {
         Ok(job)
     }
 
-    pub fn pause_job<D: DriveApi>(&self, lib: &Library<D>, id: &str) -> Result<Job> {
+    pub fn pause_job(&self, lib: &Library, id: &str) -> Result<Job> {
         self.stop(id);
         self.update(lib, id, |j| {
             if !j.state.is_finished() {
@@ -282,7 +270,7 @@ impl Queue {
         })
     }
 
-    pub fn resume_job<D: DriveApi>(&self, lib: &Library<D>, id: &str) -> Result<Job> {
+    pub fn resume_job(&self, lib: &Library, id: &str) -> Result<Job> {
         self.update(lib, id, |j| {
             if matches!(j.state, JobState::Paused | JobState::Failed) {
                 j.state = JobState::Queued;
@@ -294,31 +282,22 @@ impl Queue {
         })
     }
 
-    /// Stop and drop a job. The staged copy is deleted (the original is still
+    /// Stop and drop a job. The staged copy is retained (the original is still
     /// on the robot or USB stick), and a robot log shows as New again.
-    pub fn cancel_job<D: DriveApi>(&self, lib: &Library<D>, id: &str) -> Result<Job> {
+    pub fn cancel_job(&self, lib: &Library, id: &str) -> Result<Job> {
         self.stop(id);
         let job = self.update(lib, id, |j| {
             if j.state == JobState::Done {
-                return Err(Error::Conflict("that log is already stored in Drive".into()));
+                return Err(Error::Conflict("that log is already stored in the workspace".into()));
             }
             j.state = JobState::Cancelled;
-            j.session = None;
             j.finished_at = Some(chrono::Utc::now().to_rfc3339());
             Ok(())
         })?;
-        remove_staged(lib, &job.src);
         if let Some(r) = &job.robot {
             lib.index.forget_pulled(r.controller, &r.remote_path)?;
         }
         Ok(job)
-    }
-}
-
-/// Delete a staged copy, but only if it is inside this library's staging folder.
-pub(crate) fn remove_staged<D: DriveApi>(lib: &Library<D>, path: &Path) {
-    if path.starts_with(lib.staging_dir()) {
-        let _ = std::fs::remove_file(path);
     }
 }
 

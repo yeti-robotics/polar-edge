@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Plus, X } from "lucide-react";
-import { api, errorText, on, RobotEntry, ScanInfo } from "../api";
+import { api, errorText, on, RobotMap, RobotEntry, ScanInfo } from "../api";
 import { Primary } from "../components/Primary";
 import { Swatch } from "../components/Swatch";
 import type { ToastApi } from "../components/Toasts";
@@ -17,11 +17,8 @@ const toEntries = (rows: Row[]): RobotEntry[] =>
   // A serial seen in the logs but never named isn't an entry: it stays out of the file.
   rows.filter((r) => !(r.found && !r.name.trim())).map(({ serial, name }) => ({ serial, name }));
 
-/**
- * Which robot a controller serial number is. Saved to Drive (`.flash-freeze/robots.txt`
- * inside the logs folder), not to this computer, so the whole team sees the same names.
- */
 export function RobotNamesCard({ toasts, libraryOpen }: { toasts: ToastApi; libraryOpen: boolean }) {
+  const [base,setBase] = useState<RobotMap>({robots:[],revisions:{}});
   const [rows, setRows] = useState<Row[] | null>(null);
   const [saved, setSaved] = useState("");
   const [saving, setSaving] = useState(false);
@@ -37,6 +34,7 @@ export function RobotNamesCard({ toasts, libraryOpen }: { toasts: ToastApi; libr
         .filter((f) => !map.robots.some((r) => r.serial === f.value))
         .map((f) => ({ serial: f.value, name: "", logs: f.count, found: true }));
       const all = [...named, ...unnamed];
+      setBase(map);
       setRows(all);
       setSaved(JSON.stringify(toEntries(all)));
       setLoadError(null);
@@ -68,8 +66,8 @@ export function RobotNamesCard({ toasts, libraryOpen }: { toasts: ToastApi; libr
     if (!rows) return;
     setSaving(true);
     try {
-      const map = await api.saveRobotMap(toEntries(rows));
-      toasts.done(`Robot names saved to Drive. ${plural(map.robots.length, "robot")} named.`);
+      const map = await api.saveRobotMap(toEntries(rows),base);
+      toasts.done(`Robot names saved locally. ${plural(map.robots.length, "robot")} named.`);
       await load();
     } catch (e) {
       toasts.error(errorText(e));
@@ -82,8 +80,7 @@ export function RobotNamesCard({ toasts, libraryOpen }: { toasts: ToastApi; libr
     <section className="card settings__section" aria-label="Robots">
       <h2 className="section-title">Robots</h2>
       <p className="faint">
-        Each roboRIO or Systemcore logs its serial number. Name them here and the Logs list shows which robot a log came from. The names are kept in Drive, in
-        <span className="mono"> .flash-freeze/robots.txt</span> inside the logs folder, so everyone on the team sees the same ones.
+        Each roboRIO or Systemcore logs its serial number. Name them here and the Logs list shows which robot a log came from. Names are shared as separate revisions.
       </p>
       {loadError && <p className="notice">Couldn't read the robot names: {loadError}</p>}
       {rows && rows.length === 0 && <p className="faint">No serial numbers yet. They appear here once logs that record one are uploaded or scanned.</p>}
@@ -147,7 +144,7 @@ export function RobotNamesCard({ toasts, libraryOpen }: { toasts: ToastApi; libr
 
 /**
  * Logs are read for their Driver Station mode times and serial number as they
- * upload. This reads the ones that were already in Drive.
+ * upload. This reads the ones that were already in the workspace.
  */
 export function ReadLogsCard({ toasts, libraryOpen }: { toasts: ToastApi; libraryOpen: boolean }) {
   const [info, setInfo] = useState<ScanInfo | null>(null);
@@ -160,7 +157,7 @@ export function ReadLogsCard({ toasts, libraryOpen }: { toasts: ToastApi; librar
   }, [libraryOpen, refresh]);
   useEffect(() => {
     const un = on<Omit<ScanInfo, "unread">>("scan-state", (s) => {
-      setInfo((prev) => ({ unread: { readable: 0, locked: 0 }, ...prev, ...s }));
+      setInfo((prev) => ({ unread: { readable: 0 }, ...prev, ...s }));
       if (!s.running) refresh(); // the unread counts changed
     });
     return () => void un.then((f) => f());
@@ -183,8 +180,7 @@ export function ReadLogsCard({ toasts, libraryOpen }: { toasts: ToastApi; librar
     <section className="card settings__section" aria-label="Read existing logs">
       <h2 className="section-title">Driver Station times and robots</h2>
       <p className="faint">
-        New logs are read as they upload: how long the robot sat disabled, drove in auto, teleop or test, and which robot it was. Logs that were already in Drive
-        before that need reading once. Each is downloaded, read, and the results saved to Drive for the whole team. Nothing is kept on this computer.
+        Scan legacy logs in place once on one laptop. This reads each unindexed file, which may download it through your provider. Import old catalog metadata first. New transfers already include this information.
       </p>
       {running ? (
         <div className="pull-progress">
@@ -201,12 +197,7 @@ export function ReadLogsCard({ toasts, libraryOpen }: { toasts: ToastApi; librar
           <span className="num">{unread.readable.toLocaleString()}</span> {unread.readable === 1 ? "log hasn't" : "logs haven't"} been read yet.
         </p>
       ) : (
-        <p>Every log you can edit has been read.</p>
-      )}
-      {!running && unread.locked > 0 && (
-        <p className="faint">
-          {plural(unread.locked, "more log")} can't be read from here because Drive doesn't let you edit {unread.locked === 1 ? "it" : "them"}. Someone with edit access can.
-        </p>
+        <p>No unindexed legacy logs found.</p>
       )}
       {failed > 0 && (
         <p className="notice">

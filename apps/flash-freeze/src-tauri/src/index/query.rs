@@ -9,8 +9,8 @@ use super::Index;
 use crate::error::Result;
 use crate::logmeta::Modes;
 
-pub(super) const COLUMNS: &str = "drive_file_id, name, size_bytes, md5, drive_created_time, log_time_utc, sort_time, kind, \
-event, match_label, tags, notes, uploader_name, uploader_email, can_trash, can_edit, controller, source, web_link, \
+pub(super) const COLUMNS: &str = "log_id, name, size_bytes, sha256, created_time, log_time_utc, sort_time, kind, \
+event, match_label, tags, notes, uploader_name, uploader_email, controller, source, revisions, \
 serial, mode_disabled, mode_auto, mode_teleop, mode_test";
 
 /// Seconds enabled (auto, teleop and test together), as SQL. NULL for a log nobody has read.
@@ -22,10 +22,10 @@ pub struct LogRow {
     pub id: String,
     pub name: String,
     pub size_bytes: u64,
-    pub md5: Option<String>,
+    pub sha256: Option<String>,
     pub created_time: String,
     pub log_time_utc: Option<String>,
-    /// The log time when the name has one, else when it reached Drive.
+    /// The log time when the name has one, else the recorded import time.
     pub sort_time: String,
     pub kind: String,
     pub event: Option<String>,
@@ -34,11 +34,9 @@ pub struct LogRow {
     pub notes: String,
     pub uploader_name: Option<String>,
     pub uploader_email: Option<String>,
-    pub can_trash: bool,
-    pub can_edit: bool,
     pub controller: String,
     pub source: String,
-    pub web_link: Option<String>,
+    pub revisions: std::collections::BTreeMap<String, Vec<String>>,
     /// The controller serial logged by the robot code, when the log has been read.
     pub serial: Option<String>,
     /// Seconds in each Driver Station mode; `None` until the log has been read.
@@ -51,7 +49,7 @@ pub(super) fn row(r: &Row) -> rusqlite::Result<LogRow> {
         id: r.get(0)?,
         name: r.get(1)?,
         size_bytes: r.get::<_, i64>(2)? as u64,
-        md5: r.get(3)?,
+        sha256: r.get(3)?,
         created_time: r.get(4)?,
         log_time_utc: r.get(5)?,
         sort_time: r.get(6)?,
@@ -62,17 +60,15 @@ pub(super) fn row(r: &Row) -> rusqlite::Result<LogRow> {
         notes: r.get(11)?,
         uploader_name: r.get(12)?,
         uploader_email: r.get(13)?,
-        can_trash: r.get::<_, i64>(14)? != 0,
-        can_edit: r.get::<_, i64>(15)? != 0,
-        controller: r.get(16)?,
-        source: r.get(17)?,
-        web_link: r.get(18)?,
-        serial: r.get(19)?,
-        modes: match r.get::<_, Option<i64>>(20)? {
+        controller: r.get(14)?,
+        source: r.get(15)?,
+        revisions: serde_json::from_str(&r.get::<_, String>(16)?).unwrap_or_default(),
+        serial: r.get(17)?,
+        modes: match r.get::<_, Option<i64>>(18)? {
             None => None,
             Some(disabled) => {
                 let n = |i| r.get::<_, Option<i64>>(i).map(|v| v.unwrap_or(0).clamp(0, u32::MAX as i64) as u32);
-                Some(Modes { disabled: disabled.clamp(0, u32::MAX as i64) as u32, auto: n(21)?, teleop: n(22)?, test: n(23)? })
+                Some(Modes { disabled: disabled.clamp(0, u32::MAX as i64) as u32, auto: n(19)?, teleop: n(20)?, test: n(21)? })
             }
         },
     })
@@ -229,7 +225,7 @@ impl Index {
     /// Paging (`limit`, `offset`) is ignored.
     pub fn log_ids(&self, f: &LogFilter) -> Result<Vec<String>> {
         let (where_sql, args) = f.where_clause();
-        let sql = format!("SELECT drive_file_id FROM logs {where_sql} ORDER BY {}, sort_time DESC, drive_file_id", f.order_by());
+        let sql = format!("SELECT log_id FROM logs {where_sql} ORDER BY {}, sort_time DESC, log_id", f.order_by());
         let conn = self.conn();
         let mut st = conn.prepare_cached(&sql)?;
         let ids =
@@ -247,10 +243,8 @@ impl Index {
             .prepare_cached(&format!("SELECT COUNT(*) FROM logs {where_sql}"))?
             .query_row(rusqlite::params_from_iter(args.iter()), |r| r.get(0))?;
         let catalog_size: i64 = conn.prepare_cached("SELECT COUNT(*) FROM logs")?.query_row([], |r| r.get(0))?;
-        let sql = format!(
-            "SELECT {COLUMNS} FROM logs {where_sql} ORDER BY {order}, sort_time DESC, drive_file_id LIMIT {limit} OFFSET {}",
-            f.offset
-        );
+        let sql =
+            format!("SELECT {COLUMNS} FROM logs {where_sql} ORDER BY {order}, sort_time DESC, log_id LIMIT {limit} OFFSET {}", f.offset);
         let mut st = conn.prepare_cached(&sql)?;
         let rows = st.query_map(rusqlite::params_from_iter(args.iter()), row)?.collect::<rusqlite::Result<Vec<_>>>()?;
         Ok(QueryResult { total: total as u64, rows, catalog_size: catalog_size as u64, elapsed_us: started.elapsed().as_micros() as u64 })
@@ -300,8 +294,8 @@ mod tests {
             m.tags = tags.iter().map(|t| t.to_string()).collect();
             m.uploader_email = Some(format!("{by}@team.org"));
             m.uploader_name = Some(by.to_string());
-            f.app_properties = m.to_properties(&format!("md5-{id}"), "J");
-            f.description = Some(notes.into());
+            f.meta = m;
+            f.meta.notes = notes.into();
             f
         };
         ix.apply_remote(
@@ -389,7 +383,7 @@ mod tests {
                 let mut m = LogMeta::from_filename(name, None, Source::Robot);
                 m.modes = *modes;
                 m.serial = serial.map(String::from);
-                f.app_properties = m.to_properties("md5", "J");
+                f.meta = m;
                 f
             })
             .collect();
@@ -427,7 +421,6 @@ mod tests {
         assert_eq!(r.serial.as_deref(), Some("03260A73"));
         let new = ix.log("new").unwrap().unwrap();
         assert_eq!((new.modes, new.serial), (None, None));
-        assert_eq!(ix.unscanned().unwrap(), [("new".to_string(), true)]);
         let f = ix.facets().unwrap();
         assert_eq!(f.serials, [Facet { value: "03260A73".into(), count: 2 }, Facet { value: "0319C2D4".into(), count: 1 }]);
     }

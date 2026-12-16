@@ -137,9 +137,6 @@ async fn run_pull(app: &AppHandle, paths: Option<Vec<String>>) -> Result<pull::P
         let index = names.iter().position(|p| p.ends_with(name)).unwrap_or(0);
         let _ = progress_app.emit("pull-progress", PullProgress { name: name.to_string(), bytes, size, index, total });
     };
-    let mut report = pull::pull(&conn, &lib, &state.queue, &chosen, &on_file).await?;
-    if cfg.free_robot_space {
-        report.freed = pull::free_space(&conn, &lib).await?;
-    }
+    let report = pull::pull(&conn, &lib, &state.queue, &chosen, &on_file).await?;
     Ok(report)
 }

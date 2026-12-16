@@ -9,14 +9,14 @@ on 2026-12-04, replacing the dark navy and chamfer look).
 ## Direction
 
 - **Product.** Flash Freeze moves robot logs off the roboRIO or Systemcore into
-  the team's shared Drive and finds any of them fast, for YETI's drive team,
+  the team's workspace and finds any of them fast, for YETI's drive team,
   programmers, and mentors.
 - **Character.** Bold, friendly, matter-of-fact.
 - **World.** The team's own printed branding guide: white pages, black Extra
   Bold caps titles with a YETI Blue bar and rule, and stepped seven-tone blue
   swatches, laid out as matte sheets on a desk. A binder on the pit table.
 - **Moments.** (1) The upload row: progress is the seven-step YETI Blue swatch
-  strip, and when Drive verifies the checksum the strip fills left to right,
+  strip, and when the workspace copy passes verification the strip fills left to right,
   deepest to lightest (the freeze). (2) The mascot, large, on the first-run
   screens and in empty states, the way the guide's title page uses the logo.
 - **Signature.** The seven-step swatch strip (Dark Prussian Blue to Light Ice
@@ -99,7 +99,7 @@ are not used.
   220 ms enter, 40 ms stagger in the freeze.
 - Only transform, opacity, and clip-path. Hover is a color or fill change.
 - The freeze: segments fill one after another (7 by 40 ms), then the label
-  changes to "Stored in Drive. Verified." With reduced motion, the strip fills
+  changes to "Workspace copy verified." With reduced motion, the strip fills
   at once.
 
 ## Do and don't

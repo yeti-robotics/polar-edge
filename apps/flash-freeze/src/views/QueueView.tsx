@@ -11,20 +11,20 @@ import { bytes, plural, sourceLabel, speed } from "../format";
 function stateText(j: Job, rate: number): string {
   switch (j.state) {
     case "queued":
-      if (j.nextAttemptMs > Date.now()) return `Retrying in ${Math.ceil((j.nextAttemptMs - Date.now()) / 1000)}s`;
-      return j.bytesSent > 0 ? "Waiting. Picks up where it left off." : "Waiting";
+      if (j.nextAttemptMs > Date.now()) return `Transfer failed. Retrying in ${Math.ceil((j.nextAttemptMs - Date.now()) / 1000)}s`;
+      return "Saved locally. Pending workspace transfer.";
     case "uploading":
-      return rate ? `Uploading  ${speed(rate)}` : "Uploading";
+      return rate ? `Copying to workspace  ${speed(rate)}` : "Copying to workspace";
     case "verifying":
-      return "Checking Drive's copy";
+      return "Checking workspace copy";
     case "done":
-      return "Stored in Drive. Verified.";
+      return "Workspace copy verified.";
     case "duplicate":
-      return "Already in Drive. Skipped.";
+      return "Duplicate. Local copy retained.";
     case "failed":
-      return "Needs a look";
+      return "Transfer failed";
     case "paused":
-      return "Paused. Picks up where it left off.";
+      return "Paused. Staged locally.";
     case "cancelled":
       return "Cancelled";
   }
@@ -86,7 +86,7 @@ export function QueueView({ status, toasts }: { status: Status; toasts: ToastApi
     try {
       const r = await api.importPaths(paths, source);
       toasts.done(
-        (r.queued ? `${plural(r.queued, "log")} queued.${r.duplicates ? ` ${r.duplicates} already in Drive.` : ""}` : r.duplicates ? "Those logs are already in Drive." : "No .wpilog files found there.") +
+        (r.queued ? `${plural(r.queued, "log")} queued.${r.duplicates ? ` ${r.duplicates} already queued or verified.` : ""}` : r.duplicates ? "Those logs are already queued or verified." : "No .wpilog files found there.") +
           (r.skipped.length ? ` ${r.skipped.length} skipped: ${r.skipped[0]}.` : ""),
       );
     } catch (e) {
@@ -107,7 +107,7 @@ export function QueueView({ status, toasts }: { status: Status; toasts: ToastApi
     <div className="page">
       <PageHeader
         title="Queue"
-        meta={active.length ? <span className="num">{plural(active.length, "upload")} left, {bytes(status.queue.bytesLeft)}</span> : "Nothing waiting"}
+        meta={active.length ? <span className="num">{plural(active.length, "transfer")} left, {bytes(status.queue.bytesLeft)}</span> : status.pending ? "Metadata pending" : "Nothing waiting"}
         actions={
           <>
             <button className="btn" onClick={() => act(paused ? api.resumeAll : api.pauseAll)}>
@@ -117,7 +117,8 @@ export function QueueView({ status, toasts }: { status: Status; toasts: ToastApi
           </>
         }
       />
-      {paused && active.length > 0 && <div className="banner">Uploads paused. They pick up where they left off.</div>}
+      {paused && active.length > 0 && <div className="banner">Log transfers paused. Resume to restart from local staging.</div>}
+      {status.pending > 0 && <div className="banner">{plural(status.pending, "change")} saved locally, waiting for the workspace. {status.sync.lastError}</div>}
       <div className="page__body queue">
         <div className="sources btn-row">
           <button className="btn" onClick={pickFolder}>
@@ -136,9 +137,9 @@ export function QueueView({ status, toasts }: { status: Status; toasts: ToastApi
             <Mascot />
             <div className="empty__body">
               <h2 className="poster">
-                Queue's <span className="poster__accent">clear</span>
+                No log <span className="poster__accent">transfers</span>
               </h2>
-              <p>Pulled and imported logs line up here, upload a few at a time, and freeze once Drive's checksum matches.</p>
+              <p>Local copies are retained. Your sync provider handles cloud transfers.</p>
             </div>
           </div>
         ) : (
@@ -156,7 +157,7 @@ export function QueueView({ status, toasts }: { status: Status; toasts: ToastApi
                     Clear finished
                   </button>
                 </div>
-                <ul className="jobs jobs--done" aria-label="Finished uploads">
+                <ul className="jobs jobs--done" aria-label="Finished transfers">
                   {finished.slice(0, 200).map((j) => (
                     <JobRow key={j.id} job={j} live={progress[j.id]} freezing={freezing.has(j.id)} onAct={act} />
                   ))}

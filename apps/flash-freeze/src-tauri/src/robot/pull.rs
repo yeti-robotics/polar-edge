@@ -9,7 +9,7 @@ use serde::Serialize;
 
 use super::ledger::PulledEntry;
 use super::{LogSource, RobotFile};
-use crate::drive::DriveApi;
+
 use crate::error::{Error, Result};
 use crate::logmeta::{is_temp_name, LogMeta, Source};
 use crate::queue::{Queue, RobotRef};
@@ -18,12 +18,10 @@ use crate::sync::Library;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Status {
-    /// Not pulled yet, not in Drive.
+    /// No matching local pull record.
     New,
     /// Copied off before (same size and time), per the pulled ledger.
     Pulled,
-    /// A log with this name and size is already in the catalog.
-    InDrive,
     /// Changed while we looked: the robot is still writing it.
     Writing,
     /// A `..._TBD_...` leftover the robot never named.
@@ -48,7 +46,7 @@ pub struct PullOptions {
 }
 
 /// Look at the robot and say what each log is.
-pub async fn scan<S: LogSource, D: DriveApi>(src: &S, lib: &Library<D>, opts: &PullOptions) -> Result<Vec<RobotLog>> {
+pub async fn scan<S: LogSource>(src: &S, lib: &Library, opts: &PullOptions) -> Result<Vec<RobotLog>> {
     let files = src.list().await?;
     let controller = src.controller();
     let mut out: Vec<RobotLog> = Vec::with_capacity(files.len());
@@ -57,8 +55,6 @@ pub async fn scan<S: LogSource, D: DriveApi>(src: &S, lib: &Library<D>, opts: &P
             Status::Temp
         } else if lib.index.pulled(controller, &f.path)?.is_some_and(|e| e.size == f.size && e.mtime == f.mtime) {
             Status::Pulled
-        } else if lib.index.log_named(&f.name, f.size)?.is_some() {
-            Status::InDrive
         } else {
             Status::New
         };
@@ -87,14 +83,13 @@ pub struct PullReport {
     pub queued: usize,
     pub duplicates: usize,
     pub skipped: Vec<String>,
-    pub freed: usize,
 }
 
 /// Copy the chosen logs off the robot and queue them. `on_file` is told about
 /// each file's copy progress: (name, bytes, size).
-pub async fn pull<S: LogSource, D: DriveApi>(
+pub async fn pull<S: LogSource>(
     src: &S,
-    lib: &Library<D>,
+    lib: &Library,
     queue: &Queue,
     paths: &[String],
     on_file: &(dyn Fn(&str, u64, u64) + Send + Sync),
@@ -118,7 +113,7 @@ pub async fn pull<S: LogSource, D: DriveApi>(
         let part = staged.with_extension("wpilog.part");
         let name = f.name.clone();
         let size = f.size;
-        let md5 = match src.fetch(&f.path, &part, &|n| on_file(&name, n, size)).await {
+        let sha256 = match src.fetch(&f.path, &part, &|n| on_file(&name, n, size)).await {
             Ok(m) => m,
             Err(e) => {
                 let _ = std::fs::remove_dir_all(&stage_dir);
@@ -126,7 +121,7 @@ pub async fn pull<S: LogSource, D: DriveApi>(
             }
         };
         let got = std::fs::metadata(&part)?.len();
-        if got != f.size {
+        if got != f.size || src.stat(&f.path).await? != Some((f.size, f.mtime)) {
             let _ = std::fs::remove_dir_all(&stage_dir);
             return Err(Error::Checksum(format!("{}: copied {got} of {} bytes", f.name, f.size)));
         }
@@ -134,7 +129,8 @@ pub async fn pull<S: LogSource, D: DriveApi>(
         report.copied += 1;
 
         let meta = LogMeta::from_filename(&f.name, Some(controller), Source::Robot);
-        let job = queue.enqueue(lib, &staged, &f.name, &md5, f.size, meta, Some(RobotRef { controller, remote_path: f.path.clone() }))?;
+        let job =
+            queue.enqueue(lib, &staged, &f.name, &sha256, f.size, meta, Some(RobotRef { controller, remote_path: f.path.clone() }))?;
         let duplicate = job.state == crate::queue::JobState::Duplicate;
         if duplicate {
             report.duplicates += 1;
@@ -148,35 +144,11 @@ pub async fn pull<S: LogSource, D: DriveApi>(
                 name: f.name.clone(),
                 size: f.size,
                 mtime: f.mtime,
-                md5,
+                sha256,
                 job_id: Some(job.id.clone()),
-                verified_in_drive: duplicate,
+                workspace_verified: false,
             },
         )?;
     }
     Ok(report)
-}
-
-/// Free up robot space: delete robot logs whose upload is verified in Drive.
-/// Only runs when the user turned the setting on. A file is deleted only if it
-/// is unchanged since it was copied and the catalog's Drive checksum equals the
-/// checksum of the copy.
-pub async fn free_space<S: LogSource, D: DriveApi>(src: &S, lib: &Library<D>) -> Result<usize> {
-    let controller = src.controller();
-    let mut freed = 0;
-    for f in src.list().await? {
-        let Some(entry) = lib.index.pulled(controller, &f.path)? else { continue };
-        if !entry.verified_in_drive || entry.size != f.size || entry.mtime != f.mtime {
-            continue;
-        }
-        let in_drive = lib.index.log_with_md5(&entry.md5)?;
-        if in_drive.as_ref().and_then(|r| r.md5.as_deref()) != Some(entry.md5.as_str()) {
-            continue;
-        }
-        src.remove(&f.path).await?;
-        lib.index.forget_pulled(controller, &f.path)?;
-        tracing::info!(file = %f.name, "freed robot space (verified in Drive)");
-        freed += 1;
-    }
-    Ok(freed)
 }

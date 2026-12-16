@@ -1,6 +1,4 @@
-//! Which robot a controller serial number belongs to. The team keeps this as a
-//! plain text file, `.flash-freeze/robots.txt`, inside the Drive logs folder, so
-//! everyone sees the same names and anyone can fix it in the Drive website:
+//! Controller serials and names. robots.txt is a legacy import format.
 //!
 //! ```text
 //! # Flash Freeze robot names. One robot per line: serial number = name.
@@ -124,7 +122,7 @@ mod tests {
     }
 
     #[test]
-    fn reads_what_a_person_might_type_in_drive() {
+    fn reads_what_a_person_might_type_in_a_legacy_file() {
         let m = RobotMap::parse("\u{feff}# mine\n\n03260a73=Hopper\r\n0319C2D4\tPractice  bot \nnonsense\nAB12 =\n03260A73 = Hopper 2\n");
         assert_eq!(m.robots, vec![e("03260A73", "Hopper 2"), e("0319C2D4", "Practice bot")]);
         assert_eq!(m.name_for("03260a73"), Some("Hopper 2"));

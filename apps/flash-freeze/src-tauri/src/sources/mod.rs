@@ -6,13 +6,13 @@ pub mod watcher;
 
 use std::path::{Path, PathBuf};
 
-use md5::{Digest, Md5};
 use serde::Serialize;
+use sha2::{Digest, Sha256};
 
-use crate::drive::{md5_file, DriveApi};
 use crate::error::Result;
 use crate::logmeta::{is_log_file, is_temp_name, LogMeta, Source};
 use crate::queue::{JobState, Queue};
+use crate::sync::sha256_file;
 use crate::sync::Library;
 
 /// How deep to look inside a chosen folder for logs.
@@ -38,6 +38,9 @@ pub fn find_logs(paths: &[PathBuf]) -> Vec<PathBuf> {
                 continue;
             }
             let p = e.path();
+            if p.is_symlink() {
+                continue;
+            }
             if p.is_dir() && depth < MAX_DEPTH {
                 walk(&p, depth + 1, out);
             } else if p.is_file() && is_log_file(&name) {
@@ -57,12 +60,12 @@ pub fn find_logs(paths: &[PathBuf]) -> Vec<PathBuf> {
     out
 }
 
-/// Copy `src` to `dest` and return the md5 of what was written, in one pass.
-fn copy_with_md5(src: &Path, dest: &Path) -> Result<String> {
+/// Copy `src` to `dest` and return the sha256 of what was written, in one pass.
+fn copy_with_sha256(src: &Path, dest: &Path) -> Result<String> {
     use std::io::{Read, Write};
     let mut input = std::fs::File::open(src)?;
     let mut out = std::fs::File::create(dest)?;
-    let mut h = Md5::new();
+    let mut h = Sha256::new();
     let mut buf = vec![0u8; 1 << 20];
     loop {
         let n = input.read(&mut buf)?;
@@ -77,7 +80,7 @@ fn copy_with_md5(src: &Path, dest: &Path) -> Result<String> {
 }
 
 /// Import logs from files or folders. Same bytes arriving twice are stored once.
-pub fn import<D: DriveApi>(lib: &Library<D>, queue: &Queue, paths: &[PathBuf], source: Source, skip_temp: bool) -> Result<ImportReport> {
+pub fn import(lib: &Library, queue: &Queue, paths: &[PathBuf], source: Source, skip_temp: bool) -> Result<ImportReport> {
     let mut report = ImportReport::default();
     for path in find_logs(paths) {
         let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
@@ -85,14 +88,14 @@ pub fn import<D: DriveApi>(lib: &Library<D>, queue: &Queue, paths: &[PathBuf], s
             report.skipped.push(format!("{name}: temporary file the robot never named"));
             continue;
         }
-        // Check before copying: a duplicate costs one read, not a copy.
-        let md5 = md5_file(&path)?;
+        // Compare the source and staged bytes before enqueuing.
+        let sha256 = sha256_file(&path)?;
         let stage_dir = lib.staging_dir().join(ulid::Ulid::new().to_string());
         std::fs::create_dir_all(&stage_dir)?;
         let staged = stage_dir.join(crate::download::safe_name(&name));
-        if lib.index.log_with_md5(&md5)?.is_none() {
-            let copied = copy_with_md5(&path, &staged)?;
-            if copied != md5 {
+        {
+            let copied = copy_with_sha256(&path, &staged)?;
+            if copied != sha256 {
                 let _ = std::fs::remove_dir_all(&stage_dir);
                 report.skipped.push(format!("{name}: the file changed while copying; try again"));
                 continue;
@@ -100,10 +103,7 @@ pub fn import<D: DriveApi>(lib: &Library<D>, queue: &Queue, paths: &[PathBuf], s
         }
         let size = std::fs::metadata(&path)?.len();
         let meta = LogMeta::from_filename(&name, None, source);
-        let job = queue.enqueue(lib, &staged, &name, &md5, size, meta, None)?;
-        if job.state == JobState::Duplicate {
-            let _ = std::fs::remove_dir_all(&stage_dir);
-        }
+        let job = queue.enqueue(lib, &staged, &name, &sha256, size, meta, None)?;
         if job.state == JobState::Duplicate {
             report.duplicates += 1;
         } else {
@@ -167,7 +167,6 @@ pub fn usb_volumes() -> Vec<UsbVolume> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::drive::fake::FakeDrive;
     use crate::queue::EventSink;
     use std::sync::Arc;
 
@@ -191,8 +190,7 @@ mod tests {
     #[tokio::test]
     async fn the_same_file_by_two_routes_is_stored_once() {
         let dir = tempfile::tempdir().unwrap();
-        let drive = FakeDrive::new("a@team.org");
-        let lib = crate::sync::tests::app_library(drive.clone(), &dir.path().join("data"));
+        let lib = crate::sync::tests::library(dir.path(), "data");
         let usb = dir.path().join("usb").join("logs");
         let ds = dir.path().join("ds");
         std::fs::create_dir_all(&usb).unwrap();
@@ -211,11 +209,10 @@ mod tests {
 
         crate::queue::runner::tick(&queue, &lib).unwrap();
         crate::queue::tests::wait_idle(&lib, &queue).await;
-        assert_eq!(drive.files_named("FRC_20260321_141503_NCWAK_Q12.wpilog").len(), 1);
 
-        // And once it is in Drive, a third arrival is a duplicate too.
+        // And once it is verified, a third arrival is a duplicate too.
         let r3 = import(&lib, &queue, &[ds], Source::DriverStation, true).unwrap();
         assert_eq!((r3.queued, r3.duplicates), (0, 1));
-        assert_eq!(drive.all_files().len(), 1);
+        assert_eq!(lib.index.log_count().unwrap(), 1);
     }
 }

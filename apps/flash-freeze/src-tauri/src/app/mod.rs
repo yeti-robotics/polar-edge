@@ -1,7 +1,4 @@
-//! App state shared by the Tauri commands, and the background loops.
-//!
-//! Setup is three steps: a Google account (`auth`), a logs folder (`library`),
-//! and a control system. Demo mode swaps in a fake Drive and fake robots.
+//! Tauri state and workspace lifecycle.
 
 pub mod advantagescope;
 pub mod commands;
@@ -22,16 +19,11 @@ use serde::Serialize;
 use tauri::{Emitter, Manager};
 use tokio::sync::RwLock;
 
-use crate::drive::auth::{Auth, OAuthClient};
-use crate::drive::http::HttpDrive;
-use crate::drive::{Account, Backend, DriveApi};
 use crate::error::{Error, Result};
-use crate::index::Index;
 use crate::logmeta::Controller;
 use crate::queue::runner::{self, AppLibrary};
 use crate::queue::Queue;
 use crate::robot::RobotEnv;
-use crate::robotmap::RobotMap;
 use crate::sources::watcher::DsWatch;
 use crate::sync::{Library, ScanStatus};
 use config::AppConfig;
@@ -44,7 +36,7 @@ pub struct RobotStatus {
     /// searching | found | none | error
     pub state: String,
     pub address: Option<String>,
-    /// Logs on the robot not yet pulled or in Drive (known after a scan).
+    /// Logs on the robot not yet pulled or in the workspace (known after a scan).
     pub new_count: Option<usize>,
     pub total: Option<usize>,
     pub message: Option<String>,
@@ -55,21 +47,18 @@ pub struct RobotStatus {
 #[serde(rename_all = "camelCase")]
 pub struct SyncStatus {
     pub syncing: bool,
-    /// RFC 3339 time of the last good change-feed poll.
+    /// RFC 3339 time of the last good workspace scan.
     pub last_ok: Option<String>,
     pub last_error: Option<String>,
 }
 
 pub struct AppState {
-    pub auth: RwLock<Option<Arc<Auth>>>,
-    pub account: RwLock<Option<Account>>,
     pub library: RwLock<Option<Arc<AppLibrary>>>,
     pub config: RwLock<AppConfig>,
     pub config_path: PathBuf,
     pub data_dir: PathBuf,
     pub demo: AtomicBool,
     pub restoring: AtomicBool,
-    pub sign_in_expired: AtomicBool,
     pub queue: Arc<Queue>,
     pub robots: RwLock<RobotEnv>,
     pub robot: Mutex<RobotStatus>,
@@ -79,15 +68,14 @@ pub struct AppState {
     /// One robot session at a time: scans and pulls never overlap.
     pub robot_lock: tokio::sync::Mutex<()>,
     /// Wakes the robot watcher early (control system changed, Pull pressed).
+    pub workspace_wake: tokio::sync::Notify,
     pub robot_wake: tokio::sync::Notify,
     pub ds: Mutex<DsWatch>,
     /// The last robot listing, for the Robot view.
     pub robot_files: Mutex<Vec<crate::robot::pull::RobotLog>>,
-    /// Reading the inside of logs already in Drive (Settings, Scan existing logs).
+    /// Reading the inside of logs already in the workspace (Settings, Scan existing logs).
     pub scan: Mutex<ScanStatus>,
     pub scan_stop: AtomicBool,
-    /// The team's robot names as last read from Drive: (logs folder, when, names).
-    pub robot_map: Mutex<Option<(String, std::time::Instant, RobotMap)>>,
 }
 
 /// Where the log file and crash reports go.
@@ -104,8 +92,15 @@ impl AppState {
         let config_path = app.path().app_config_dir().unwrap_or_else(|_| data_dir.clone()).join("config.json");
         let handle = app.clone();
         let sink: crate::queue::EventSink = Arc::new(move |e| {
+            if matches!(&e, crate::queue::QueueEvent::Verified { .. }) {
+                let _ = handle.emit("catalog-changed", ());
+            }
             let _ = handle.emit("queue-event", &e);
         });
+        if smoke::requested().is_some() {
+            let dir = std::env::temp_dir().join(format!("flash-freeze-smoke-{}", ulid::Ulid::new()));
+            return Self::with_paths(dir.clone(), dir.join("config.json"), sink);
+        }
         Self::with_paths(data_dir, config_path, sink)
     }
 
@@ -113,8 +108,6 @@ impl AppState {
         let config = AppConfig::load(&config_path);
         let queue = Arc::new(Queue::new(config.parallel_uploads as usize, config.bandwidth_limit_kbps as u64 * 1000, sink));
         Self {
-            auth: RwLock::new(None),
-            account: RwLock::new(None),
             library: RwLock::new(None),
             robot: Mutex::new(RobotStatus { controller: config.controller, state: "searching".into(), ..Default::default() }),
             config: RwLock::new(config),
@@ -122,18 +115,17 @@ impl AppState {
             data_dir,
             demo: AtomicBool::new(false),
             restoring: AtomicBool::new(false),
-            sign_in_expired: AtomicBool::new(false),
             queue,
             robots: RwLock::new(RobotEnv::Network),
             sync: Mutex::new(SyncStatus::default()),
             sync_lock: Default::default(),
             robot_lock: Default::default(),
+            workspace_wake: Default::default(),
             robot_wake: Default::default(),
             ds: Mutex::new(DsWatch::default()),
             robot_files: Mutex::new(Vec::new()),
             scan: Mutex::new(ScanStatus::default()),
             scan_stop: AtomicBool::new(false),
-            robot_map: Mutex::new(None),
         }
     }
 
@@ -141,148 +133,108 @@ impl AppState {
         self.demo.load(Ordering::Relaxed)
     }
 
-    /// The Google OAuth client: built into the app, or an override from config.
-    pub async fn oauth_client(&self) -> Option<OAuthClient> {
-        self.config.read().await.oauth.clone().or_else(OAuthClient::built_in)
-    }
-
     pub async fn library(&self) -> Result<Arc<AppLibrary>> {
         self.library.read().await.clone().ok_or_else(|| Error::Config("pick a logs folder first".into()))
     }
 
-    pub async fn http(&self) -> Result<HttpDrive> {
-        let auth = self.auth.read().await.clone().ok_or_else(|| Error::Auth("sign in with Google first".into()))?;
-        Ok(HttpDrive::new(auth))
-    }
-
-    /// Remember the Google sign-in, and open the saved logs folder if there is one.
-    pub async fn set_auth(&self, auth: Arc<Auth>) -> Result<()> {
-        let account = HttpDrive::new(auth.clone()).whoami().await?;
-        tracing::info!("signed in to Google");
-        self.sign_in_expired.store(false, Ordering::Relaxed);
-        *self.auth.write().await = Some(auth.clone());
-        *self.account.write().await = Some(account);
-        let saved = self.config.read().await.folder_id.clone();
-        if let Some(folder) = saved {
-            if let Err(e) = self.open_folder_on(Backend::Http(HttpDrive::new(auth)), &folder).await {
-                tracing::warn!(%e, "the saved logs folder could not be opened");
+    pub async fn open_folder(&self, root: PathBuf, name: String, restore: bool) -> Result<()> {
+        let _guard = self.sync_lock.lock().await;
+        let _robot = self.robot_lock.lock().await;
+        let mut active = self.library.write().await;
+        let mut cfg = self.config.read().await.clone();
+        if name.trim().is_empty() || name.len() > 120 {
+            return Err(Error::Config("Enter a display name".into()));
+        }
+        if !restore && (self.queue.running_count() != 0 || self.robot.lock().unwrap().pulling || self.scan.lock().unwrap().running) {
+            return Err(Error::Config("Pause active transfers and finish the current scan or pull first".into()));
+        }
+        let data = self.data_dir.join("workspaces");
+        let device = cfg.device_id.clone();
+        let saved = cfg.workspace_id.clone();
+        let paths = cfg.clone();
+        let lib = tauri::async_runtime::spawn_blocking(move || -> Result<_> {
+            let root = if restore { root } else { root.canonicalize()? };
+            std::fs::create_dir_all(&data)?;
+            let local = data.canonicalize()?;
+            if local.starts_with(&root) || root.starts_with(&local) {
+                return Err(Error::Config("Choose a team folder separate from local app data".into()));
             }
+            let id = if restore {
+                saved.ok_or_else(|| Error::Config("Missing workspace identity".into()))?
+            } else {
+                crate::sync::initialize(&root)?
+            };
+            let mut lib = Library::open(&root, &id, &local, &name, &device)?;
+            for (custom, target) in [(&paths.staging_dir, &mut lib.staging), (&paths.cache_dir, &mut lib.cache)] {
+                if let Some(dir) = custom {
+                    std::fs::create_dir_all(dir)?;
+                    let dir = dir.canonicalize()?;
+                    if dir.starts_with(&root) {
+                        return Err(Error::Config("Choose local staging and cache folders outside the workspace".into()));
+                    }
+                    *target = dir.join(&id);
+                }
+            }
+            runner::recover(&lib)?;
+            Ok(lib)
+        })
+        .await
+        .map_err(|e| Error::Io(std::io::Error::other(e)))??;
+        if cfg.workspace_id.as_deref() != Some(lib.root_id.as_str()) {
+            // Never carry automatic robot transfers over to another team.
+            cfg.auto_pull = false;
         }
-        Ok(())
-    }
-
-    pub async fn open_folder(&self, folder_id: &str) -> Result<()> {
-        let drive = Backend::Http(self.http().await?);
-        self.open_folder_on(drive, folder_id).await
-    }
-
-    /// Open a Drive folder as the logs library and remember it.
-    pub async fn open_folder_on(&self, drive: Backend, folder_id: &str) -> Result<()> {
-        let me = self.account.read().await.clone().ok_or_else(|| Error::Auth("sign in with Google first".into()))?;
-        let info = drive.folder_info(folder_id).await?;
-        if !info.is_folder {
-            return Err(Error::Config("that link isn't a folder".into()));
-        }
-        let cfg = self.config.read().await.clone();
-        let lib_dir = self.data_dir.join("libraries").join(&info.id);
-        std::fs::create_dir_all(&lib_dir)?;
-        let staging = cfg.staging_dir.clone().map(|d| d.join(&info.id)).unwrap_or_else(|| lib_dir.join("staging"));
-        let cache = cfg.cache_dir.clone().map(|d| d.join(&info.id)).unwrap_or_else(|| lib_dir.join("cache"));
-        let lib = Library {
-            drive,
-            index: Index::open(&lib_dir.join("index.sqlite"))?,
-            root_id: info.id.clone(),
-            root_name: info.name.clone(),
-            scope: info.drive_id,
-            data_dir: lib_dir,
-            staging,
-            cache,
-            me,
-        };
-        runner::recover(&lib)?;
-        tracing::info!(folder = %info.name, shared_drive = ?lib.scope, "logs folder opened");
-        let mut cfg = cfg;
-        cfg.folder_id = Some(info.id);
-        cfg.folder_name = Some(info.name);
+        cfg.workspace = Some(lib.root.clone());
+        cfg.workspace_id = Some(lib.root_id.clone());
+        cfg.display_name = lib.author.clone();
         cfg.save(&self.config_path)?;
         *self.config.write().await = cfg;
-        *self.library.write().await = Some(Arc::new(lib));
+        *active = Some(Arc::new(lib));
+        *self.sync.lock().unwrap() = SyncStatus::default();
+        *self.scan.lock().unwrap() = ScanStatus::default();
+        self.set_robot_files(vec![]);
         self.demo.store(false, Ordering::Relaxed);
         *self.robots.write().await = RobotEnv::Network;
-        self.queue.wake.notify_one();
+        self.queue.resume_all();
+        self.robot_wake.notify_one();
+        self.workspace_wake.notify_one();
         Ok(())
     }
-
-    /// Start the demo: a fake Drive full of logs and two fake robots.
     pub async fn open_demo(&self) -> Result<()> {
-        static OPENS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-        let n = OPENS.fetch_add(1, Ordering::Relaxed);
-        let demo_root = self.data_dir.join("demo");
-        let dir = demo_root.join(format!("demo-{}-{n}", std::process::id()));
+        let dir = self.data_dir.join("demo").join(ulid::Ulid::new().to_string());
         let (lib, robots) = demo::build(&dir).await?;
-        *self.account.write().await = Some(lib.me.clone());
         *self.library.write().await = Some(Arc::new(lib));
         *self.robots.write().await = RobotEnv::Fake(robots);
+        self.workspace_wake.notify_one();
         self.demo.store(true, Ordering::Relaxed);
-        if let Ok(rd) = std::fs::read_dir(&demo_root) {
-            for e in rd.flatten().filter(|e| e.path() != dir) {
-                let _ = std::fs::remove_dir_all(e.path());
-            }
-        }
         self.robot_wake.notify_one();
         self.queue.wake.notify_one();
         Ok(())
     }
 
-    /// Google rejected the saved sign-in: forget it and go back to sign in.
-    /// The upload journal is kept for when they sign in again.
-    pub async fn expire_sign_in(&self, app: &tauri::AppHandle) {
-        tracing::warn!("Google sign-in expired or was revoked");
-        let _ = self.sign_out().await;
-        self.sign_in_expired.store(true, Ordering::Relaxed);
-        let _ = app.emit("status-changed", ());
-    }
-
-    pub async fn check_expired<T>(&self, app: &tauri::AppHandle, r: Result<T>) -> Result<T> {
-        if matches!(r, Err(Error::SignInExpired)) {
-            self.expire_sign_in(app).await;
-        }
-        r
-    }
-
-    /// Sign out of Google, or just leave the demo (which never touches a real sign-in).
-    pub async fn sign_out(&self) -> Result<()> {
-        let was_demo = self.demo.swap(false, Ordering::Relaxed);
-        self.queue.pause_all();
-        *self.library.write().await = None;
-        *self.robots.write().await = RobotEnv::Network;
-        self.robot_files.lock().unwrap_or_else(|e| e.into_inner()).clear();
-        if !was_demo {
-            Auth::sign_out()?;
-            *self.auth.write().await = None;
-            *self.account.write().await = None;
-        } else {
-            *self.account.write().await = None;
-            let auth = self.auth.read().await.clone();
-            if let Some(auth) = auth {
-                if let Err(e) = self.set_auth(auth).await {
-                    tracing::warn!(%e, "could not reopen the signed-in account after the demo");
-                }
+    pub async fn leave_demo(&self) -> Result<()> {
+        if self.demo.swap(false, Ordering::Relaxed) {
+            *self.library.write().await = None;
+            self.workspace_wake.notify_one();
+            *self.robots.write().await = RobotEnv::Network;
+            let cfg = self.config.read().await.clone();
+            if let Some(path) = cfg.workspace {
+                self.open_folder(path, cfg.display_name, true).await?
             }
         }
-        self.queue.resume_all();
         Ok(())
     }
 
     /// One catalog refresh, telling the window when it starts and stops.
     pub async fn refresh_catalog(&self, app: &tauri::AppHandle) -> Result<crate::sync::CrawlStats> {
-        let lib = self.library().await?;
         let _g = self.sync_lock.lock().await;
+        let lib = self.library().await?;
         self.sync.lock().unwrap_or_else(|e| e.into_inner()).syncing = true;
         let _ = app.emit("sync-state", true);
-        let r = tokio::time::timeout(std::time::Duration::from_secs(300), lib.refresh())
+        let r = tauri::async_runtime::spawn_blocking(move || lib.refresh())
             .await
-            .unwrap_or_else(|_| Err(Error::Network("the catalog refresh took too long; it will try again".into())));
+            .map_err(|e| Error::Io(std::io::Error::other(e)))
+            .and_then(|r| r);
         {
             let mut s = self.sync.lock().unwrap_or_else(|e| e.into_inner());
             s.syncing = false;
@@ -295,6 +247,9 @@ impl AppState {
             }
         }
         let _ = app.emit("sync-state", false);
+        if r.is_err() {
+            let _ = app.emit("catalog-changed", ());
+        }
         if let Ok(stats) = &r {
             if stats.upserted + stats.removed > 0 || stats.full {
                 let _ = app.emit("catalog-changed", stats);
@@ -317,7 +272,7 @@ impl AppState {
     }
 }
 
-/// Try the saved sign-in at startup so the app opens straight to the catalog.
+/// Restore the saved workspace at startup so the app opens straight to the catalog.
 pub fn restore_session(app: tauri::AppHandle) {
     tauri::async_runtime::spawn(async move {
         let state = app.state::<AppState>();
@@ -325,16 +280,13 @@ pub fn restore_session(app: tauri::AppHandle) {
             if let Err(e) = state.open_demo().await {
                 tracing::error!(%e, "demo mode failed");
             }
-        } else if let Some(client) = state.oauth_client().await {
-            // The keychain can block (it may show a permission prompt), so ask it off the async workers.
-            state.restoring.store(true, Ordering::Relaxed);
-            let _ = app.emit("status-changed", ());
-            let saved = tauri::async_runtime::spawn_blocking(move || Auth::from_saved(client)).await.ok().flatten();
-            if let Some(auth) = saved {
-                match state.set_auth(Arc::new(auth)).await {
-                    Ok(()) => {}
-                    Err(Error::SignInExpired) => state.expire_sign_in(&app).await,
-                    Err(e) => tracing::warn!(%e, "saved sign-in could not be restored"),
+        } else {
+            let cfg = state.config.read().await.clone();
+            if let Some(root) = cfg.workspace {
+                state.restoring.store(true, Ordering::Relaxed);
+                if let Err(e) = state.open_folder(root, cfg.display_name, true).await {
+                    tracing::error!(%e,"Could not restore workspace");
+                    state.sync.lock().unwrap().last_error = Some(e.to_string());
                 }
             }
         }
@@ -375,11 +327,10 @@ pub fn run() {
             commands::get_config,
             commands::save_config,
             commands::finish_first_run,
-            commands::sign_in,
-            commands::sign_out,
             commands::start_demo,
-            commands::browse_locations,
-            commands::browse_folders,
+            commands::leave_demo,
+            commands::conflicts,
+            commands::resolve,
             commands::choose_folder,
             commands::query_logs,
             commands::catalog_facets,
@@ -387,7 +338,6 @@ pub fn run() {
             commands::edit_log,
             commands::log_ids,
             commands::tag_logs,
-            commands::trash_log,
             commands::open_log,
             commands::reveal_log,
             commands::sync_now,
@@ -420,4 +370,46 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("error while running Flash Freeze");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[tokio::test]
+    async fn switching_and_restarting_offline_keep_local_work_separate() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("team");
+        let second = tmp.path().join("other");
+        std::fs::create_dir(&root).unwrap();
+        std::fs::create_dir(&second).unwrap();
+        let app = || AppState::with_paths(tmp.path().join("local"), tmp.path().join("config.json"), Arc::new(|_| {}));
+        let state = app();
+        state.open_folder(root.clone(), "Casey".into(), false).await.unwrap();
+        let a = state.library().await.unwrap();
+        let input = tmp.path().join("run.wpilog");
+        std::fs::write(&input, b"log").unwrap();
+        crate::sources::import(&a, &state.queue, &[input], Default::default(), true).unwrap();
+        a.save_robot_map(&Default::default(), &crate::robotmap::RobotMap::parse("ABC = Hopper")).unwrap();
+        state.open_folder(second, "Sam".into(), false).await.unwrap();
+        let b = state.library().await.unwrap();
+        assert_ne!(a.root_id, b.root_id);
+        assert!(b.index.jobs().unwrap().is_empty());
+        assert_eq!(b.pending().unwrap(), 0);
+        assert!(b.robot_map().unwrap().robots.is_empty());
+        let device = a.device.clone();
+        drop(a);
+        drop(b);
+        state.open_folder(root.clone(), "Casey".into(), false).await.unwrap();
+        drop(state);
+        std::fs::rename(root, tmp.path().join("parked")).unwrap();
+        let state = app();
+        let cfg = state.config.read().await.clone();
+        assert_eq!(cfg.device_id, device);
+        assert_eq!(cfg.reconcile_seconds, 15);
+        state.open_folder(cfg.workspace.unwrap(), cfg.display_name, true).await.unwrap();
+        let a = state.library().await.unwrap();
+        assert_eq!(a.pending().unwrap(), 1);
+        assert_eq!(a.index.jobs().unwrap().len(), 1);
+        assert!(a.refresh().is_err());
+    }
 }

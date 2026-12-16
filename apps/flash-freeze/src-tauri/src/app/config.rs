@@ -6,7 +6,6 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::drive::auth::OAuthClient;
 use crate::error::Result;
 use crate::logmeta::Controller;
 use crate::robot::ProfileOverride;
@@ -32,14 +31,16 @@ fn default_controller() -> Controller {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AppConfig {
-    /// Override for the built-in Google client (advanced, normally unset).
     #[serde(default)]
-    pub oauth: Option<OAuthClient>,
-    /// The logs root on Drive.
+    pub workspace: Option<PathBuf>,
     #[serde(default)]
-    pub folder_id: Option<String>,
+    pub workspace_id: Option<String>,
     #[serde(default)]
-    pub folder_name: Option<String>,
+    pub display_name: String,
+    #[serde(default = "device")]
+    pub device_id: String,
+    #[serde(default = "interval")]
+    pub reconcile_seconds: u64,
     #[serde(default = "default_team")]
     pub team_number: u32,
     /// The control system toggle.
@@ -59,9 +60,6 @@ pub struct AppConfig {
     /// Pull new logs as soon as the robot is found.
     #[serde(default)]
     pub auto_pull: bool,
-    /// Delete robot logs once they are verified in Drive. Off unless turned on.
-    #[serde(default)]
-    pub free_robot_space: bool,
     /// Skip `..._TBD_...` leftovers when pulling and importing.
     #[serde(default = "default_true")]
     pub skip_temp: bool,
@@ -86,24 +84,12 @@ impl Default for AppConfig {
     }
 }
 
-/// Drive ids are letters, digits, `-` and `_`.
-pub fn is_valid_id(id: &str) -> bool {
-    !id.is_empty() && id.len() < 200 && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+fn device() -> String {
+    ulid::Ulid::new().to_string()
 }
-
-/// Accepts a folder link (`.../folders/<id>`, `...?id=<id>`) or a bare id.
-pub fn folder_id_from_input(input: &str) -> Option<String> {
-    let input = input.trim();
-    let id = if let Some(i) = input.find("/folders/") {
-        input[i + "/folders/".len()..].split(['?', '/', '#', '&']).next().unwrap_or("")
-    } else if let Some(i) = input.find("id=") {
-        input[i + 3..].split(['&', '#']).next().unwrap_or("")
-    } else {
-        input
-    };
-    is_valid_id(id).then(|| id.to_string())
+fn interval() -> u64 {
+    15
 }
-
 impl AppConfig {
     pub fn load(path: &Path) -> Self {
         std::fs::read(path).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
@@ -131,10 +117,8 @@ impl AppConfig {
         if !(1..=9999).contains(&self.team_number) {
             return Err("Team numbers run from 1 to 9999.".into());
         }
-        if let Some(id) = &self.folder_id {
-            if !is_valid_id(id) {
-                return Err("That Drive folder id looks wrong.".into());
-            }
+        if !(2..=3600).contains(&self.reconcile_seconds) {
+            return Err("Choose a refresh interval between 2 and 3600 seconds.".into());
         }
         for p in [&self.staging_dir, &self.cache_dir, &self.advantagescope_path].into_iter().flatten() {
             if !p.is_absolute() {
@@ -154,11 +138,6 @@ impl AppConfig {
                 }
             }
         }
-        if let Some(o) = &self.oauth {
-            if !o.client_id.ends_with(".apps.googleusercontent.com") {
-                return Err("The OAuth client id should end with .apps.googleusercontent.com".into());
-            }
-        }
         Ok(())
     }
 }
@@ -173,7 +152,6 @@ mod tests {
         assert_eq!(c.team_number, 3506);
         assert_eq!(c.controller, Controller::Roborio);
         assert!(c.skip_temp && c.watch_driver_station);
-        assert!(!c.free_robot_space, "never delete robot files unless turned on");
         assert_eq!(c.parallel_uploads, 2);
         assert!(c.validate().is_ok());
     }
@@ -188,15 +166,6 @@ mod tests {
         c.staging_dir = None;
         c.roborio.address = Some("http://x".into());
         assert!(c.validate().is_err());
-    }
-
-    #[test]
-    fn reads_folder_links() {
-        let id = Some("1AbC-dEf_9".to_string());
-        assert_eq!(folder_id_from_input("https://drive.google.com/drive/folders/1AbC-dEf_9?usp=sharing"), id);
-        assert_eq!(folder_id_from_input("https://drive.google.com/open?id=1AbC-dEf_9&usp=x"), id);
-        assert_eq!(folder_id_from_input("  1AbC-dEf_9 \n"), id);
-        assert_eq!(folder_id_from_input("https://drive.google.com/file/d/xyz/view"), None);
     }
 
     #[test]
